@@ -99,13 +99,15 @@ Always use the chess_engine tools for technical chess work.
 | Tool | Purpose |
 |---|---|
 | `load_pgn` | Parse a PGN (headers + movetext, or bare move list) and replay it, returning header tags, the starting FEN, and every ply with its SAN move and FEN before/after — use when you need just the move list without engine evaluation |
-| `evaluate_game` | Parse a PGN **and** evaluate every ply with the engine server-side, returning a complete scored ply list with `cp_loss`, `best_move`, and `is_best_move` per ply — **must be called as a task-augmented `tools/call`** (MCP 2025-11-25); see below |
+| `evaluate_game` | Parse a PGN **and** evaluate every ply with the engine server-side, returning a complete scored ply list with `score`, `best_score`, `cp_loss`, `best_move`, and `is_best_move` per ply — one call for the whole game; see below |
 | `find_puzzles` | Evaluate a game and return its reliable puzzles from three sources: the player's own mistakes, the opponent's missed chances (solved from the opponent's side) and positions along the engine's best line. Takes 1–3 minutes, over several calls: while `complete` is false, call again with exactly the same arguments. Used by F14 |
 | `export_annotated_pgn` | Write an annotated game (move symbols, comments, evaluations, variations) as PGN that Lichess, Scid or Chess.com can import. No engine analysis: it replays the game and every variation so all moves are legal. Used by F38 only; never write an annotated PGN by hand |
 
-**`evaluate_game` is the preferred entry point for F05, F06, F07, and F08** when engine evaluation is needed. It eliminates the FEN transcription failure mode by piping FENs directly from the board replayer into the engine without any LLM transcription step.
+**`evaluate_game` is the entry point for F05, F06, F07, and F08** when engine evaluation is needed: one call for the whole game, never `evaluate_move` once per ply. It eliminates the FEN transcription failure mode by piping FENs directly from the board replayer into the engine without any LLM transcription step, and the server evaluates the plies in parallel. Per-ply `evaluate_move` is only the fallback when `evaluate_game` fails.
 
 **Calling `evaluate_game`:** Call it like any other tool. It runs synchronously and may take 30–90 s for a full game at depth 20 — this is expected; the tool response will arrive when the engine finishes. Task-aware clients may optionally invoke it as a task-augmented call.
+
+**One call for many moves:** prefer the tool that covers several moves in one call over many single calls: `evaluate_game` for a game, `compare_moves` for 2–5 candidate moves in one position, `analyze_position` with `multipv` for the top moves. Calls that do not depend on each other may go out together in the same turn; the server runs them at the same time.
 
 **`from_ply` guidance:** Set to 15 (default) to skip the first 7–8 opening moves. Set to 1 to evaluate the entire game. For F08 mistake classification, the default of 15 is appropriate.
 

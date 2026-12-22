@@ -23,7 +23,8 @@ A correct implementation demonstrates:
 |---|---|
 | `load_pgn` | Always, first — parse the PGN and replay the whole game in one call |
 | `identify_opening` | Once, on the position after the opening phase (roughly move ≤ 15) |
-| `evaluate_move` | Once per ply from roughly move 8 onward — get `cp_loss` and `is_best_move` for the move actually played |
+| `evaluate_game` | Once, after `load_pgn` — evaluate every move played in one call (from roughly move 8 onward): `cp_loss`, `best_move` and `is_best_move` per ply |
+| `evaluate_move` | Only as a fallback, once per ply, when `evaluate_game` fails |
 | Show the board as an **SVG image** ([show-board.md](../rendering/show-board.md)); `fen_to_board` only as text fallback or to check a position yourself | On the position before each critical moment only (not every move — see [Step 5](#155--step-5--render-the-chat-view)) |
 | `get_variation` | Optional, for a critical moment where the better idea benefits from showing 2–3 moves of the alternative line |
 
@@ -42,7 +43,7 @@ If `load_pgn` errors, report which move failed and why, and stop — do not anno
 Same as [F05 Step 2](f05-analyze-my-games.md#152--step-2--identify-the-opening). Capture the opening name and ECO code, or state plainly that it wasn't found — never invent one.
 
 ### 1.5.3.  Step 3 — Evaluate every move played
-Same as [F05 Step 3](f05-analyze-my-games.md#153--step-3--evaluate-every-move-played): call `evaluate_move` for each ply from roughly move 8 onward, capturing `cp_loss`, `best_move`, and `is_best_move`. Same depth/cost trade-off for long games (60+ plies): reduce depth (still ≥ 14) rather than skipping plies.
+Same as [F05 Step 3](f05-analyze-my-games.md#153--step-3--evaluate-every-move-played): call `evaluate_game` once with the same PGN text (default `from_ply` 15: from roughly move 8 onward), capturing `score`, `cp_loss`, `best_move`, and `is_best_move` per ply. Same depth/cost trade-off for long games (60+ plies): pass a lower `depth` (still ≥ 14) rather than skipping plies. Per-ply `evaluate_move` only as F05's fallback.
 
 ### 1.5.4.  Step 4 — Classify and annotate every move
 For each evaluated ply, map its `cp_loss` to a tier using the [centipawn loss → coaching tier table](../codebook/coaching-tone.md#11--centipawn-loss--coaching-tier), then to a classic annotation symbol:

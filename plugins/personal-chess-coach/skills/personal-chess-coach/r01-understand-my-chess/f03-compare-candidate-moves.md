@@ -23,11 +23,11 @@ A correct implementation demonstrates:
 | `validate_fen` | Always — before any analysis |
 | Show the board as an **SVG image** ([show-board.md](../rendering/show-board.md)); `fen_to_board` only as text fallback or to check a position yourself | Always — show the board before comparing |
 | `analyze_position` | When the user doesn't name specific candidates — use `multipv` to surface the top N moves as candidates |
-| `evaluate_move` | For each named candidate — evaluate every move in the set at equal depth |
+| `compare_moves` | Once, for the 2–5 candidates — evaluates them all at equal depth and ranks them |
 | `get_variation` | To trace the short follow-up plan for each candidate (2–3 moves deep) |
 | `apply_move` | To reach the position after each candidate, for follow-up analysis |
 
-There is no dedicated "compare" tool — this feature composes `evaluate_move` (once per candidate, at the same depth) and `get_variation` (once per candidate) into a single comparison.
+This feature composes `compare_moves` (one call for all candidates, at the same depth) and `get_variation` (once per candidate) into a single comparison. Do not call `evaluate_move` once per candidate.
 
 ---
 
@@ -51,11 +51,13 @@ Show the board as an **SVG image** for the position being compared from — see 
 
 ### 1.5.4.  Step 4 — Evaluate every candidate at equal depth
 
-Call `evaluate_move` for each candidate, using the **same depth** for all of them so the comparison is fair. Record for each candidate:
+Call `compare_moves` once with all candidates (2–5 moves). It evaluates them at the **same depth**, so the comparison is fair, and returns them in `ranking`, best first. Record for each candidate:
 - `score` (pawns, White's perspective)
-- `cp_loss` (centipawns, relative to the engine's best move). The gap between two candidates is the difference of their `cp_loss` values; the best candidate in the set is the one with the lowest `cp_loss`
+- `cp_loss` (centipawns, relative to the **strongest candidate in the set**, 0 for that one; `is_best` marks it). The gap between two candidates is the difference of their `cp_loss` values
 
-Rank candidates by `cp_loss` and look up the tone tier for each gap in the [coaching tone codebook](../codebook/coaching-tone.md#11--centipawn-loss--coaching-tier) — the same tiers used by F02.
+With more than 5 candidates, use `analyze_position` with `multipv` instead, or several `compare_moves` calls that all include the strongest candidate, so every `cp_loss` is measured from the same move. When the comparison must also say how far a candidate is from the engine's best move in the position (not only from the other candidates), include that move (from `analyze_position` or `get_best_move`) in the set.
+
+Use the order of `ranking` and look up the tone tier for each gap in the [coaching tone codebook](../codebook/coaching-tone.md#11--centipawn-loss--coaching-tier) — the same tiers used by F02.
 
 ### 1.5.5.  Step 5 — Trace each candidate's plan
 

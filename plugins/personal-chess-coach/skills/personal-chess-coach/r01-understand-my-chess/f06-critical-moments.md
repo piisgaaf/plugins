@@ -21,7 +21,8 @@ A correct implementation demonstrates:
 | Tool | When |
 |---|---|
 | `load_pgn` | Always, first — parse the PGN and replay the whole game in one call |
-| `evaluate_move` | Once per ply (from move ~8 onward) — get `cp_loss` for the move actually played |
+| `evaluate_game` | Once, after `load_pgn` — evaluate every move played in one call (from move ~8 onward) |
+| `evaluate_move` | Only as a fallback, once per ply, when `evaluate_game` fails |
 | Show the board as an **SVG image** ([show-board.md](../rendering/show-board.md)); `fen_to_board` only as text fallback or to check a position yourself | On the position before each identified critical moment |
 
 This feature reuses the same tools as [F05](f05-analyze-my-games.md#14--mcp-tools-used) — the difference is entirely in scope and presentation, not in engine interaction. No opening identification (`identify_opening`) is needed here; F06 does not narrate the opening.
@@ -38,9 +39,7 @@ If `load_pgn` errors, report which move failed and why, and stop — do not atte
 
 ### 1.5.2.  Step 2 — Evaluate every move played
 
-For each ply from roughly move 8 onward, call `evaluate_move` using that ply's `fen_before` and its `san`. Capture `cp_loss` and `is_best_move`.
-
-Same cost trade-off as [F05 Step 3](f05-analyze-my-games.md#153--step-3--evaluate-every-move-played): for long games (60+ plies), reduce depth (still ≥ 14) rather than skipping plies — every move must be checked, only precision may be traded off.
+Same as [F05 Step 3](f05-analyze-my-games.md#153--step-3--evaluate-every-move-played): call `evaluate_game` once with the same PGN text (default `from_ply` 15: from roughly move 8 onward). Capture `score`, `cp_loss` and `is_best_move` per ply. For long games (60+ plies), pass a lower `depth` (still ≥ 14) rather than skipping plies — every move must be checked, only precision may be traded off. Per-ply `evaluate_move` only as F05's fallback.
 
 ### 1.5.3.  Step 3 — Detect the critical moments
 

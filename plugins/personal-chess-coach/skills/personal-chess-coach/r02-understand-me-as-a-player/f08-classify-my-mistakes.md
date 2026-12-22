@@ -26,7 +26,8 @@ F08 reuses the same tools as F05 when the evaluation pipeline must be run:
 | Tool | When |
 |---|---|
 | `load_pgn` | Only if F05 has not already run in this session |
-| `evaluate_move` | Only if F05 has not already run in this session |
+| `evaluate_game` | Only if F05 has not already run in this session — one call for the whole game |
+| `evaluate_move` | Only as F05's fallback, when `evaluate_game` fails |
 | Show the board as an **SVG image** ([show-board.md](../rendering/show-board.md)); `fen_to_board` only as text fallback or to check a position yourself | For each mistake position shown to the user |
 | `get_variation` | Optional — to confirm the better move's idea for a critical mistake |
 
@@ -315,7 +316,7 @@ Append an entry to `analyzed_games` with `time_control: blitz` and `use_for: [im
 
 **Otherwise**, run the F05 evaluation pipeline:
 1. Call `load_pgn` with the raw game text. Capture `tags`, `starting_fen`, `plies`, `final_fen`.
-2. For each ply from roughly move 8 onward, call `evaluate_move` using that ply's `fen_before` and `san`. Capture `cp_loss`, `best_move`, and `is_best_move`.
+2. Call `evaluate_game` once with the same game text (default `from_ply` 15: from roughly move 8 onward). Capture `cp_loss`, `best_move`, and `is_best_move` per ply. Per-ply `evaluate_move` only as F05's fallback ([F05 Step 3](../r01-understand-my-chess/f05-analyze-my-games.md#153--step-3--evaluate-every-move-played)).
 3. Deliver the F05 game analysis output to the user (opening, critical moments, game summary) — see [F05](../r01-understand-my-chess/f05-analyze-my-games.md) for the full output format.
 
 The F05 output is always delivered before the F08 classification — the user sees the game narrative first, then the mistake pattern summary.

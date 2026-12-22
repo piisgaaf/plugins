@@ -22,7 +22,8 @@ A correct implementation demonstrates:
 | `validate_fen` | Always — before any analysis |
 | Show the board as an **SVG image** ([show-board.md](../rendering/show-board.md)); `fen_to_board` only as text fallback or to check a position yourself | Always — show the board before explaining |
 | `get_best_move` | When the user asks what the best move is without specifying one |
-| `evaluate_move` | Always — evaluate the recommended move AND any stated alternatives |
+| `compare_moves` | When there are alternatives — evaluate the recommended move and the alternatives (2–5 moves) in one call |
+| `evaluate_move` | When there is no alternative — evaluate the one move |
 | `get_variation` | To trace the follow-up plan 2–3 moves deep when relevant |
 | `apply_move` | To reach the position after the recommended move, for follow-up analysis |
 | `analyze_position` | On the resulting position after the best move, to show what was achieved |
@@ -51,11 +52,13 @@ Show the board as an **SVG image** for the **current position** (before the move
 
 ### 1.5.4.  Step 4 — Evaluate the move and alternatives
 
-Call `evaluate_move` for:
+Evaluate, in one call:
 1. The recommended move
 2. Any alternative the user mentioned or that appears in the top candidates
 
-This gives the centipawn difference — useful for gauging whether the distinction is critical (+200 cp) or subtle (+15 cp). Take the returned `cp_loss` (centipawns, relative to the engine's best move) and look up the tone tier in the [coaching tone codebook](../codebook/coaching-tone.md#11--centipawn-loss--coaching-tier).
+With alternatives, call `compare_moves` once with the recommended move and the alternatives (2–5 moves); its `cp_loss` is measured from the strongest of them. When the move being explained is not the engine's best move, include the engine's best move (from `get_best_move`) in the set, so `cp_loss` is measured from it. With no alternative, call `evaluate_move` for the one move; its `cp_loss` is measured from the engine's best move.
+
+This gives the centipawn difference — useful for gauging whether the distinction is critical (+200 cp) or subtle (+15 cp). Take the returned `cp_loss` (centipawns) and look up the tone tier in the [coaching tone codebook](../codebook/coaching-tone.md#11--centipawn-loss--coaching-tier).
 
 ### 1.5.5.  Step 5 — Trace the plan (optional but recommended)
 

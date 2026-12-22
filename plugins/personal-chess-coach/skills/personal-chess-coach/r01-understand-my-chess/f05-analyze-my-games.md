@@ -23,9 +23,10 @@ A correct implementation demonstrates:
 | `load_pgn` | Always, first — parse the PGN and replay the whole game in one call |
 | Show the board as an **SVG image** ([show-board.md](../rendering/show-board.md)); `fen_to_board` only as text fallback or to check a position yourself | On the starting position, and on each critical-moment position, to ground the narrative |
 | `identify_opening` | Once, on the position after the opening phase (roughly move ≤ 15), to get the opening name and ECO code |
-| `evaluate_move` | Once per ply — get `cp_loss` for the move actually played, relative to the engine's best move in that position |
+| `evaluate_game` | Once, after `load_pgn` — evaluate every move played in one call: `cp_loss`, `best_move` and `is_best_move` per ply |
+| `evaluate_move` | Only as a fallback, once per ply, when `evaluate_game` fails |
 
-`load_pgn` does the PGN-specific work (header parsing, movetext cleanup, replaying every move against a live board) in a single call, returning header tags, the starting FEN, and every ply with its SAN move and the FEN before/after it was played. Everything downstream of that — opening identification, per-move evaluation, critical-moment detection, and the coaching write-up — reuses the same single-position tools as F01–F04, just applied per ply.
+`load_pgn` does the PGN-specific work (header parsing, movetext cleanup, replaying every move against a live board) in a single call, returning header tags, the starting FEN, and every ply with its SAN move and the FEN before/after it was played. `evaluate_game` then evaluates every move of the same PGN in one call, on the server, in parallel: never evaluate a game with one `evaluate_move` call per ply.
 
 ---
 
@@ -56,11 +57,13 @@ If not found, state that plainly and describe the opening in general terms from 
 
 ### 1.5.3.  Step 3 — Evaluate every move played
 
-For each ply returned by `load_pgn`, call `evaluate_move` using that ply's `fen_before` and its `san`. Capture `cp_loss` and `is_best_move` for each ply.
+Call `evaluate_game` once with the same PGN text you gave `load_pgn`. Its `plies` are the same as `load_pgn`'s, each with `score` (after the move), `best_score` (after the best move), `cp_loss`, `best_move` and `is_best_move`. Capture these for each ply.
 
-This is the most expensive step — for long games, evaluating every single ply at full depth may be unnecessary. Prioritize:
-- Always evaluate moves from roughly move 8 onward (skip pure book theory already covered by Step 2, unless the user asks for the opening moves too)
-- If the game is very long (60+ plies) and depth/time is a constraint, evaluate at a slightly reduced depth (still ≥ 14) rather than skipping plies — every move must be checked for critical moments; only precision may be traded off
+This is the most expensive step: it may take 30–90 s for a full game. That is expected; wait for the reply.
+- Keep the default `from_ply` (15): moves from roughly move 8 onward are evaluated, pure book theory already covered by Step 2 is skipped. Use `from_ply: 1` when the user asks about the opening moves too. Plies before `from_ply` come back with `nil` scores.
+- If the game is very long (60+ plies) and time is a constraint, pass a slightly lower `depth` (still ≥ 14) rather than skipping plies — every move must be checked for critical moments; only precision may be traded off.
+
+**Fallback:** only if `evaluate_game` returns an error, call `evaluate_move` for each ply from roughly move 8 onward, with that ply's `fen_before` and `san` from `load_pgn` (copied exactly, [SKILL.md §1.2.7](../SKILL.md#127--fen-integrity)), and capture the same fields.
 
 ### 1.5.4.  Step 4 — Find the critical moments
 
@@ -74,7 +77,7 @@ For each selected critical moment, show the board as an **SVG image** ([show-boa
 
 For each critical moment, classify it using the [move-type taxonomy](../codebook/coaching-tone.md#12--move-type-taxonomy) (tactical / positional / prophylactic / strategic) — this determines how it should be explained (name the motif for tactical misses; name the structural cost for positional ones).
 
-Use the same reasoning approach as F02 (Explain the Best Move) to understand what the better move achieved: the engine's best move at that position is already known from `evaluate_move`'s `best_move` field — trace its idea from chess knowledge, optionally confirmed with `get_variation` if a deeper look is warranted.
+Use the same reasoning approach as F02 (Explain the Best Move) to understand what the better move achieved: the engine's best move at that position is already known from that ply's `best_move` field — trace its idea from chess knowledge, optionally confirmed with `get_variation` if a deeper look is warranted.
 
 ### 1.5.6.  Step 6 — Compose the game analysis
 
