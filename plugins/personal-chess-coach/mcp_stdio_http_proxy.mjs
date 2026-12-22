@@ -22,6 +22,11 @@ const PORT = Number(process.env.MCP_HTTP_PORT ?? "4000");
 const PATH = process.env.MCP_HTTP_PATH ?? "/mcp"; // StreamableHTTP default endpoint is usually /mcp
 const USE_TLS = process.env.MCP_HTTP_TLS === "1";
 const TIMEOUT_MS = Number(process.env.MCP_HTTP_TIMEOUT_MS ?? "30000");
+// The server handles one request per MCP session at a time and queues the
+// rest (anubis_mcp; TD06 in docs/architecture.md). Requests sent together are
+// spread over up to this many sessions on the chosen host, opened only when
+// every open session is busy. 1 keeps a single session.
+const MAX_SESSIONS = Math.max(1, Math.floor(Number(process.env.MCP_HTTP_SESSIONS ?? "4")) || 1);
 
 // Optional: enable verbose proxy logging to stderr
 const DEBUG = process.env.MCP_PROXY_DEBUG === "1";
@@ -43,10 +48,16 @@ function jsonRpcError(id, code, message, data) {
   writeJson({ jsonrpc: "2.0", id, error: err });
 }
 
-// Persist session across requests (critical for Streamable HTTP)
-let sessionId = null; // learned from upstream response header
-let cookie = null; // optional fallback if upstream uses cookies
+// The sessions on the chosen host: { id, cookie, inFlight, renewing }, each
+// set up with the client's initialize request. pool[0] is the one set up at
+// the client's initialize (and after a new host is chosen); the others are
+// opened when needed. Tasks live in the session that created them, so
+// task-augmented tools/call and tasks/* always use pool[0].
+let pool = [];
 let currentHost = null; // the host of HOSTS chosen at initialize
+let opening = null; // the promise of the extra session being opened, if any
+const sessionOfRequest = new Map(); // request id -> session, while in flight
+let bridgeInitId = 0;
 // Messages are handled concurrently: Claude calls several tools at once, and
 // each may be an engine search of seconds, so they must reach the server
 // together, or its workers are used one at a time. Only choosing a host and
@@ -67,24 +78,25 @@ function getHeader(resHeaders, name) {
   return resHeaders[key] ?? resHeaders[name] ?? resHeaders[name.toUpperCase()];
 }
 
-function captureSessionFromResponse(resHeaders) {
+// The session id (and cookies, if the server sets any) of an initialize reply.
+function sessionFromHeaders(resHeaders) {
   const sid = getHeader(resHeaders, "mcp-session-id");
-  if (typeof sid === "string" && sid.length) {
-    sessionId = sid;
-    dlog("captured mcp-session-id:", sessionId);
-  }
+  const id = typeof sid === "string" && sid.length ? sid : null;
 
-  // Some servers may set cookies; keep them if present
   // resHeaders["set-cookie"] can be string or array depending on Node version
   const setCookie = getHeader(resHeaders, "set-cookie");
+  let cookie = null;
   if (setCookie) {
     const raw = Array.isArray(setCookie) ? setCookie : [setCookie];
     cookie = raw.map((c) => String(c).split(";")[0].trim()).join("; ");
-    dlog("captured cookie:", cookie);
   }
+  dlog("captured mcp-session-id:", id);
+  return { id, cookie };
 }
 
-async function postJson(payload, host = currentHost) {
+// POSTs `payload` to `host` within `session` (null for an initialize, which
+// starts one).
+async function postJson(payload, session, host = currentHost) {
   const reqFn = USE_TLS ? httpsRequest : httpRequest;
   const body = JSON.stringify(payload);
 
@@ -93,17 +105,17 @@ async function postJson(payload, host = currentHost) {
       "content-type": "application/json",
       "accept": "application/json",
       "content-length": Buffer.byteLength(body, "utf8"),
-      "user-agent": "mcp-stdio-http-proxy/0.3",
+      "user-agent": "mcp-stdio-http-proxy/0.4",
       // Some frameworks behave better with explicit connection semantics
       "connection": "keep-alive",
     };
 
     // Streamable HTTP session continuity
-    if (sessionId) headers["mcp-session-id"] = sessionId;
-    if (cookie) headers["cookie"] = cookie;
+    if (session?.id) headers["mcp-session-id"] = session.id;
+    if (session?.cookie) headers["cookie"] = session.cookie;
 
     dlog("POST", `${USE_TLS ? "https" : "http"}://${host}:${PORT}${PATH}`, {
-      hasSession: Boolean(sessionId),
+      session: session?.id,
       method: payload?.method,
       id: payload?.id,
     });
@@ -117,11 +129,6 @@ async function postJson(payload, host = currentHost) {
       (res) => {
         let data = "";
         res.setEncoding("utf8");
-
-        // The session comes with the initialize reply. Only that one sets it:
-        // with requests running concurrently, a late reply of an old session
-        // must not overwrite the one set up after it.
-        if (payload?.method === "initialize") captureSessionFromResponse(res.headers);
 
         res.on("data", (chunk) => (data += chunk));
         res.on("end", () => {
@@ -157,10 +164,23 @@ function isNotInitializedError(resp) {
   );
 }
 
-function resetSession() {
-  sessionId = null;
-  cookie = null;
+function resetPool() {
+  pool = [];
   currentHost = null;
+}
+
+// Whether `reply` (from postJson) is a successful JSON-RPC result; else why not.
+function initializeFailure(reply) {
+  let parsed = null;
+  try {
+    parsed = JSON.parse(reply.body);
+  } catch {
+    // reported below
+  }
+  if (reply.status < 200 || reply.status >= 300) return `HTTP ${reply.status}`;
+  if (!isJsonRpcResponse(parsed)) return "not a JSON-RPC response";
+  if (parsed.error) return `initialize error: ${parsed.error.message || "unknown"}`;
+  return null;
 }
 
 // Errors that mean the host could not be reached (or dropped the
@@ -193,27 +213,19 @@ function errorMessage(e) {
 // with a JSON-RPC result. Returns that host's reply; throws an error with
 // `hosts` (each host and why it failed) when none does.
 async function selectHost(initMsg) {
-  resetSession();
+  resetPool();
   const failures = [];
 
   for (const host of HOSTS) {
     let reason;
     try {
-      const reply = await postJson(initMsg, host);
-      let parsed = null;
-      try {
-        parsed = JSON.parse(reply.body);
-      } catch {
-        // reported below
-      }
-
-      if (reply.status < 200 || reply.status >= 300) reason = `HTTP ${reply.status}`;
-      else if (!isJsonRpcResponse(parsed)) reason = "not a JSON-RPC response";
-      else if (parsed.error) reason = `initialize error: ${parsed.error.message || "unknown"}`;
-      else {
+      const reply = await postJson(initMsg, null, host);
+      reason = initializeFailure(reply);
+      if (!reason) {
+        pool = [{ ...sessionFromHeaders(reply.headers), inFlight: 0, renewing: null }];
         currentHost = host;
         generation += 1;
-        dlog("using host", host, "session", generation);
+        dlog("using host", host, "generation", generation);
         return reply;
       }
     } catch (e) {
@@ -222,8 +234,6 @@ async function selectHost(initMsg) {
 
     dlog("host", host, "failed:", reason);
     failures.push({ host, error: reason });
-    sessionId = null;
-    cookie = null;
   }
 
   const err = new Error(
@@ -242,7 +252,7 @@ function initializeOnce(initMsg, notify) {
     initializing = (async () => {
       const reply = await selectHost(initMsg);
       if (notify && sawClientInitializedNotification) {
-        await postJson({ jsonrpc: "2.0", method: "notifications/initialized" });
+        await postJson({ jsonrpc: "2.0", method: "notifications/initialized" }, pool[0]);
       }
       return reply;
     })().finally(() => {
@@ -267,6 +277,121 @@ async function reinitializeUpstream(seenGeneration) {
   await initializeOnce(lastInitializeRequest, true);
 }
 
+// Initializes a new session on the current host with the client's cached
+// initialize request (under an id of the bridge's own: the reply never
+// reaches the client) and replays notifications/initialized. Returns its id
+// and cookie; throws when the host refuses.
+async function initializeSession() {
+  if (!lastInitializeRequest) {
+    throw new Error("Cannot open a session: no cached initialize request from client yet");
+  }
+  bridgeInitId += 1;
+  const initMsg = { ...lastInitializeRequest, id: `bridge-init-${bridgeInitId}` };
+  const reply = await postJson(initMsg, null);
+  const failure = initializeFailure(reply);
+  if (failure) throw new Error(`Cannot open a session: ${failure}`);
+  const fresh = sessionFromHeaders(reply.headers);
+  if (sawClientInitializedNotification) {
+    await postJson({ jsonrpc: "2.0", method: "notifications/initialized" }, fresh);
+  }
+  return fresh;
+}
+
+// Opens one more session, unless that is already running; claims it for the
+// caller (inFlight 1). Returns null when it cannot be opened, or when a new
+// host was chosen meanwhile.
+function openSession() {
+  if (!opening) {
+    const seen = generation;
+    opening = (async () => {
+      try {
+        const fresh = await initializeSession();
+        if (seen !== generation) return null;
+        const session = { ...fresh, inFlight: 1, renewing: null };
+        pool.push(session);
+        dlog("opened session", pool.length, "of", MAX_SESSIONS);
+        return session;
+      } catch (e) {
+        dlog("could not open a session:", errorMessage(e));
+        return null;
+      }
+    })().finally(() => {
+      opening = null;
+    });
+    return opening;
+  }
+  return null;
+}
+
+// Sets up `session` again in place, after the server forgot it (HTTP 404 or
+// "not initialized"). `staleId` is the id the failed request used: when
+// another request has already renewed the session, nothing is done.
+async function renewSession(session, staleId) {
+  if (session.id !== staleId) return;
+  if (!session.renewing) {
+    session.renewing = (async () => {
+      const fresh = await initializeSession();
+      session.id = fresh.id;
+      session.cookie = fresh.cookie;
+    })().finally(() => {
+      session.renewing = null;
+    });
+  }
+  await session.renewing;
+}
+
+function isPinned(msg) {
+  return (
+    msg?.method?.startsWith("tasks/") ||
+    (msg?.method === "tools/call" && msg?.params?.task !== undefined)
+  );
+}
+
+// Chooses the session for `msg` and counts it as in flight there (release it
+// with releaseSession). Tasks: pool[0]. A cancellation: the session running
+// that request. Other notifications: pool[0]. Requests: the least busy
+// session, or a new one when all are busy and the pool may grow.
+async function acquireSession(msg) {
+  for (;;) {
+    if (initializing) await initializing.catch(() => {});
+    if (pool.length === 0) throw new Error("No session with the server");
+
+    let session;
+    const hasId = Object.prototype.hasOwnProperty.call(msg, "id");
+    if (msg?.method === "notifications/cancelled") {
+      session = sessionOfRequest.get(msg?.params?.requestId) ?? pool[0];
+    } else if (isPinned(msg) || !hasId) {
+      session = pool[0];
+    } else {
+      session = pool.reduce((best, s) => (s.inFlight < best.inFlight ? s : best), pool[0]);
+      if (session.inFlight > 0 && pool.length < MAX_SESSIONS) {
+        if (opening) {
+          await opening.catch(() => {});
+          continue;
+        }
+        const opened = await openSession();
+        if (opened) {
+          if (hasId) sessionOfRequest.set(msg.id, opened);
+          return opened;
+        }
+        if (pool.length === 0) continue;
+        session = pool.reduce((best, s) => (s.inFlight < best.inFlight ? s : best), pool[0]);
+      }
+    }
+
+    session.inFlight += 1;
+    if (hasId) sessionOfRequest.set(msg.id, session);
+    return session;
+  }
+}
+
+function releaseSession(msg, session) {
+  session.inFlight -= 1;
+  if (Object.prototype.hasOwnProperty.call(msg, "id") && sessionOfRequest.get(msg.id) === session) {
+    sessionOfRequest.delete(msg.id);
+  }
+}
+
 async function handleIncoming(msg) {
   // Cache lifecycle messages so we can re-init upstream later
   if (msg?.method === "initialize") {
@@ -279,9 +404,9 @@ async function handleIncoming(msg) {
   const hasId = Object.prototype.hasOwnProperty.call(msg, "id");
   const id = msg.id;
 
+  let session = null;
   try {
     let status, body;
-    let seen = generation; // the session the last post used
 
     if (msg?.method === "initialize") {
       // Choose the host: the first in MCP_HTTP_HOST that answers.
@@ -289,26 +414,28 @@ async function handleIncoming(msg) {
     } else {
       if (!currentHost || initializing) await reinitializeUpstream();
 
-      seen = generation;
+      session = await acquireSession(msg);
+      const seen = generation;
       try {
-        ({ status, body } = await postJson(msg));
+        ({ status, body } = await postJson(msg, session));
       } catch (e) {
         if (!isConnectionError(e)) throw e;
         // The chosen host went away: choose again, initialize there, retry once.
         dlog("Host", currentHost, "unreachable:", errorMessage(e), "- choosing a host again");
+        releaseSession(msg, session);
+        session = null;
         await reinitializeUpstream(seen);
-        seen = generation;
-        ({ status, body } = await postJson(msg));
+        session = await acquireSession(msg);
+        ({ status, body } = await postJson(msg, session));
       }
     }
 
-    // If session expired, reinitialize + retry once
+    // If session expired, set it up again + retry once
     // Streamable HTTP often uses 404 for unknown/expired session.
-    if (status === 404 && msg?.method !== "initialize") {
-      dlog("Upstream returned 404; assuming expired session. Reinitializing...");
-      await reinitializeUpstream(seen);
-      seen = generation;
-      ({ status, body } = await postJson(msg));
+    if (status === 404 && session) {
+      dlog("Upstream returned 404; assuming expired session. Setting it up again...");
+      await renewSession(session, session.id);
+      ({ status, body } = await postJson(msg, session));
     }
 
     // Notifications (no id): do not emit a response on stdout
@@ -335,11 +462,11 @@ async function handleIncoming(msg) {
     }
 
     // If upstream reports not_initialized, reset + reinit + retry once
-    if (isNotInitializedError(resp) && msg?.method !== "initialize") {
-      dlog("Upstream reports not_initialized; reinitializing...");
-      await reinitializeUpstream(seen);
+    if (isNotInitializedError(resp) && session) {
+      dlog("Upstream reports not_initialized; setting the session up again...");
+      await renewSession(session, session.id);
 
-      const retry = await postJson(msg);
+      const retry = await postJson(msg, session);
       status = retry.status;
       body = retry.body;
 
@@ -378,7 +505,35 @@ async function handleIncoming(msg) {
     } else {
       log("Notification forward failed:", errorMessage(e));
     }
+  } finally {
+    if (session) releaseSession(msg, session);
   }
+}
+
+// Ends every session (DELETE), so the server does not keep them until its
+// idle timeout. Waits at most a second.
+async function deleteSessions() {
+  const reqFn = USE_TLS ? httpsRequest : httpRequest;
+  const ends = pool
+    .filter((s) => s.id)
+    .map(
+      (s) =>
+        new Promise((resolve) => {
+          const headers = { "mcp-session-id": s.id };
+          if (s.cookie) headers["cookie"] = s.cookie;
+          const req = reqFn(
+            { method: "DELETE", hostname: currentHost, port: PORT, path: PATH, headers, timeout: 1000 },
+            (res) => {
+              res.resume();
+              res.on("end", resolve);
+            }
+          );
+          req.on("timeout", () => req.destroy());
+          req.on("error", resolve);
+          req.end();
+        })
+    );
+  await Promise.race([Promise.allSettled(ends), new Promise((r) => setTimeout(r, 1000))]);
 }
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -399,4 +554,6 @@ rl.on("line", (line) => {
   handleIncoming(msg).catch((e) => log("Error:", String(e?.message ?? e)));
 });
 
-rl.on("close", () => process.exit(0));
+rl.on("close", () => {
+  deleteSessions().finally(() => process.exit(0));
+});
