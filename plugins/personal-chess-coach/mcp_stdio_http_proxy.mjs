@@ -47,7 +47,15 @@ function jsonRpcError(id, code, message, data) {
 let sessionId = null; // learned from upstream response header
 let cookie = null; // optional fallback if upstream uses cookies
 let currentHost = null; // the host of HOSTS chosen at initialize
-let queue = Promise.resolve();
+// Messages are handled concurrently: Claude calls several tools at once, and
+// each may be an engine search of seconds, so they must reach the server
+// together, or its workers are used one at a time. Only choosing a host and
+// (re)initializing happen once at a time: `initializing` is the promise of
+// the one running, which every request that needs a session waits for, and
+// `generation` counts the sessions set up, so that requests that fail at the
+// same time because the host went away start one new session, not one each.
+let initializing = null;
+let generation = 0;
 
 // Remember how the client initialized us so we can re-init upstream
 let lastInitializeRequest = null;           // JSON-RPC "initialize" request from client
@@ -110,8 +118,10 @@ async function postJson(payload, host = currentHost) {
         let data = "";
         res.setEncoding("utf8");
 
-        // IMPORTANT: capture session id on every response (some servers refresh it)
-        captureSessionFromResponse(res.headers);
+        // The session comes with the initialize reply. Only that one sets it:
+        // with requests running concurrently, a late reply of an old session
+        // must not overwrite the one set up after it.
+        if (payload?.method === "initialize") captureSessionFromResponse(res.headers);
 
         res.on("data", (chunk) => (data += chunk));
         res.on("end", () => {
@@ -202,7 +212,8 @@ async function selectHost(initMsg) {
       else if (parsed.error) reason = `initialize error: ${parsed.error.message || "unknown"}`;
       else {
         currentHost = host;
-        dlog("using host", host);
+        generation += 1;
+        dlog("using host", host, "session", generation);
         return reply;
       }
     } catch (e) {
@@ -222,19 +233,38 @@ async function selectHost(initMsg) {
   throw err;
 }
 
-async function reinitializeUpstream() {
+// Chooses a host and initializes there with `initMsg`, unless that is
+// already running: then it returns the running one's promise. With `notify`,
+// notifications/initialized follows if the client sent it earlier (the
+// client's lifecycle, replayed on a new session).
+function initializeOnce(initMsg, notify) {
+  if (!initializing) {
+    initializing = (async () => {
+      const reply = await selectHost(initMsg);
+      if (notify && sawClientInitializedNotification) {
+        await postJson({ jsonrpc: "2.0", method: "notifications/initialized" });
+      }
+      return reply;
+    })().finally(() => {
+      initializing = null;
+    });
+  }
+  return initializing;
+}
+
+// Sets up a new session with the client's cached initialize request. With
+// `seenGeneration` (the session a failed request used), nothing is done when
+// another request has already set up a newer one: the caller just retries.
+async function reinitializeUpstream(seenGeneration) {
+  if (seenGeneration !== undefined && seenGeneration !== generation) return;
+  if (initializing) {
+    await initializing;
+    return;
+  }
   if (!lastInitializeRequest) {
     throw new Error("Cannot reinitialize: no cached initialize request from client yet");
   }
-
-  // 1) initialize (must have an id), on the first host that answers
-  await selectHost(lastInitializeRequest);
-
-  // 2) notifications/initialized (no id, so no response expected)
-  // Only send it if the client already sent it earlier; that matches the client lifecycle.
-  if (sawClientInitializedNotification) {
-    await postJson({ jsonrpc: "2.0", method: "notifications/initialized" });
-  }
+  await initializeOnce(lastInitializeRequest, true);
 }
 
 async function handleIncoming(msg) {
@@ -251,30 +281,33 @@ async function handleIncoming(msg) {
 
   try {
     let status, body;
+    let seen = generation; // the session the last post used
 
     if (msg?.method === "initialize") {
       // Choose the host: the first in MCP_HTTP_HOST that answers.
-      ({ status, body } = await selectHost(msg));
+      ({ status, body } = await initializeOnce(msg, false));
     } else {
-      if (!currentHost) await reinitializeUpstream();
+      if (!currentHost || initializing) await reinitializeUpstream();
 
+      seen = generation;
       try {
         ({ status, body } = await postJson(msg));
       } catch (e) {
         if (!isConnectionError(e)) throw e;
         // The chosen host went away: choose again, initialize there, retry once.
         dlog("Host", currentHost, "unreachable:", errorMessage(e), "- choosing a host again");
-        await reinitializeUpstream();
+        await reinitializeUpstream(seen);
+        seen = generation;
         ({ status, body } = await postJson(msg));
       }
     }
 
-    // If session expired, reset + reinitialize + retry once
+    // If session expired, reinitialize + retry once
     // Streamable HTTP often uses 404 for unknown/expired session.
     if (status === 404 && msg?.method !== "initialize") {
       dlog("Upstream returned 404; assuming expired session. Reinitializing...");
-      resetSession();
-      await reinitializeUpstream();
+      await reinitializeUpstream(seen);
+      seen = generation;
       ({ status, body } = await postJson(msg));
     }
 
@@ -303,9 +336,8 @@ async function handleIncoming(msg) {
 
     // If upstream reports not_initialized, reset + reinit + retry once
     if (isNotInitializedError(resp) && msg?.method !== "initialize") {
-      dlog("Upstream reports not_initialized; resetting session and reinitializing...");
-      resetSession();
-      await reinitializeUpstream();
+      dlog("Upstream reports not_initialized; reinitializing...");
+      await reinitializeUpstream(seen);
 
       const retry = await postJson(msg);
       status = retry.status;
@@ -363,9 +395,8 @@ rl.on("line", (line) => {
     return;
   }
 
-  queue = queue
-    .then(() => handleIncoming(msg))
-    .catch((e) => log("Queue error:", String(e?.message ?? e)));
+  // Not awaited: each message runs on its own (see `initializing` above).
+  handleIncoming(msg).catch((e) => log("Error:", String(e?.message ?? e)));
 });
 
 rl.on("close", () => process.exit(0));
