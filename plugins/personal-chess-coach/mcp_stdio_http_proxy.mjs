@@ -9,7 +9,15 @@ import dns from "node:dns";
 // until the timeout instead of falling back to IPv4.
 dns.setDefaultResultOrder("ipv4first");
 
-const HOST = process.env.MCP_HTTP_HOST ?? "127.0.0.1";
+// MCP_HTTP_HOST is one host or a comma-separated list, tried in order at
+// initialize; the first that answers is used for the session. With
+// "127.0.0.1,chesspi.local" a server on this machine wins and the Pis are the
+// fallback. Port, TLS and path apply to every host.
+const HOSTS = (process.env.MCP_HTTP_HOST ?? "")
+  .split(",")
+  .map((h) => h.trim())
+  .filter(Boolean);
+if (HOSTS.length === 0) HOSTS.push("127.0.0.1");
 const PORT = Number(process.env.MCP_HTTP_PORT ?? "4000");
 const PATH = process.env.MCP_HTTP_PATH ?? "/mcp"; // StreamableHTTP default endpoint is usually /mcp
 const USE_TLS = process.env.MCP_HTTP_TLS === "1";
@@ -38,6 +46,7 @@ function jsonRpcError(id, code, message, data) {
 // Persist session across requests (critical for Streamable HTTP)
 let sessionId = null; // learned from upstream response header
 let cookie = null; // optional fallback if upstream uses cookies
+let currentHost = null; // the host of HOSTS chosen at initialize
 let queue = Promise.resolve();
 
 // Remember how the client initialized us so we can re-init upstream
@@ -67,7 +76,7 @@ function captureSessionFromResponse(resHeaders) {
   }
 }
 
-async function postJson(payload) {
+async function postJson(payload, host = currentHost) {
   const reqFn = USE_TLS ? httpsRequest : httpRequest;
   const body = JSON.stringify(payload);
 
@@ -85,14 +94,18 @@ async function postJson(payload) {
     if (sessionId) headers["mcp-session-id"] = sessionId;
     if (cookie) headers["cookie"] = cookie;
 
-    dlog("POST", `${USE_TLS ? "https" : "http"}://${HOST}:${PORT}${PATH}`, {
+    dlog("POST", `${USE_TLS ? "https" : "http"}://${host}:${PORT}${PATH}`, {
       hasSession: Boolean(sessionId),
       method: payload?.method,
       id: payload?.id,
     });
 
+    // `timeout` here, not only req.setTimeout below: it replaces the default
+    // agent's 5 s socket timeout (Node 20+), which otherwise fires while a slow
+    // name lookup is still running (a .local name on macOS that nobody answers
+    // over mDNS takes ~5 s) and aborts the request through the handler below.
     const req = reqFn(
-      { method: "POST", hostname: HOST, port: PORT, path: PATH, headers },
+      { method: "POST", hostname: host, port: PORT, path: PATH, headers, timeout: TIMEOUT_MS },
       (res) => {
         let data = "";
         res.setEncoding("utf8");
@@ -137,6 +150,76 @@ function isNotInitializedError(resp) {
 function resetSession() {
   sessionId = null;
   cookie = null;
+  currentHost = null;
+}
+
+// Errors that mean the host could not be reached (or dropped the
+// connection), so another host may be tried. A timeout is not one of them:
+// the request may still be running on the server.
+const CONNECTION_ERRORS = new Set([
+  "ECONNREFUSED",
+  "ECONNRESET",
+  "EHOSTUNREACH",
+  "ENETUNREACH",
+  "EHOSTDOWN",
+  "EADDRNOTAVAIL",
+  "ENOTFOUND",
+  "EAI_AGAIN",
+]);
+
+function isConnectionError(e) {
+  // With several addresses for one name, Node reports an AggregateError.
+  const codes = [e?.code, ...(e?.errors ?? []).map((x) => x?.code)];
+  return codes.some((code) => CONNECTION_ERRORS.has(code));
+}
+
+function errorMessage(e) {
+  if (e?.message) return String(e.message);
+  if (e?.errors?.length) return e.errors.map((x) => String(x?.message ?? x)).join(", ");
+  return String(e?.code ?? e);
+}
+
+// Sends `initMsg` to each host in turn and keeps the first that answers it
+// with a JSON-RPC result. Returns that host's reply; throws an error with
+// `hosts` (each host and why it failed) when none does.
+async function selectHost(initMsg) {
+  resetSession();
+  const failures = [];
+
+  for (const host of HOSTS) {
+    let reason;
+    try {
+      const reply = await postJson(initMsg, host);
+      let parsed = null;
+      try {
+        parsed = JSON.parse(reply.body);
+      } catch {
+        // reported below
+      }
+
+      if (reply.status < 200 || reply.status >= 300) reason = `HTTP ${reply.status}`;
+      else if (!isJsonRpcResponse(parsed)) reason = "not a JSON-RPC response";
+      else if (parsed.error) reason = `initialize error: ${parsed.error.message || "unknown"}`;
+      else {
+        currentHost = host;
+        dlog("using host", host);
+        return reply;
+      }
+    } catch (e) {
+      reason = errorMessage(e);
+    }
+
+    dlog("host", host, "failed:", reason);
+    failures.push({ host, error: reason });
+    sessionId = null;
+    cookie = null;
+  }
+
+  const err = new Error(
+    "No host answered: " + failures.map((f) => `${f.host} (${f.error})`).join("; ")
+  );
+  err.hosts = failures;
+  throw err;
 }
 
 async function reinitializeUpstream() {
@@ -144,29 +227,8 @@ async function reinitializeUpstream() {
     throw new Error("Cannot reinitialize: no cached initialize request from client yet");
   }
 
-  // 1) initialize (must have an id)
-  const initMsg = lastInitializeRequest;
-  const initResp = await postJson(initMsg);
-
-  if (initResp.status < 200 || initResp.status >= 300) {
-    throw new Error(`Upstream initialize failed HTTP ${initResp.status}`);
-  }
-  if (!initResp.body || !initResp.body.trim()) {
-    throw new Error("Upstream initialize returned empty body");
-  }
-
-  let parsed;
-  try {
-    parsed = JSON.parse(initResp.body);
-  } catch {
-    throw new Error("Upstream initialize returned invalid JSON");
-  }
-  if (!isJsonRpcResponse(parsed)) {
-    throw new Error("Upstream initialize returned non-JSON-RPC response");
-  }
-  if (parsed.error) {
-    throw new Error(`Upstream initialize error: ${parsed.error.message || "unknown"}`);
-  }
+  // 1) initialize (must have an id), on the first host that answers
+  await selectHost(lastInitializeRequest);
 
   // 2) notifications/initialized (no id, so no response expected)
   // Only send it if the client already sent it earlier; that matches the client lifecycle.
@@ -188,7 +250,24 @@ async function handleIncoming(msg) {
   const id = msg.id;
 
   try {
-    let { status, body } = await postJson(msg);
+    let status, body;
+
+    if (msg?.method === "initialize") {
+      // Choose the host: the first in MCP_HTTP_HOST that answers.
+      ({ status, body } = await selectHost(msg));
+    } else {
+      if (!currentHost) await reinitializeUpstream();
+
+      try {
+        ({ status, body } = await postJson(msg));
+      } catch (e) {
+        if (!isConnectionError(e)) throw e;
+        // The chosen host went away: choose again, initialize there, retry once.
+        dlog("Host", currentHost, "unreachable:", errorMessage(e), "- choosing a host again");
+        await reinitializeUpstream();
+        ({ status, body } = await postJson(msg));
+      }
+    }
 
     // If session expired, reset + reinitialize + retry once
     // Streamable HTTP often uses 404 for unknown/expired session.
@@ -261,9 +340,11 @@ async function handleIncoming(msg) {
     writeJson(resp);
   } catch (e) {
     if (hasId) {
-      jsonRpcError(id, -32603, "Proxy/upstream error", { message: String(e?.message ?? e) });
+      const data = { message: errorMessage(e) };
+      if (e?.hosts) data.hosts = e.hosts;
+      jsonRpcError(id, -32603, "Proxy/upstream error", data);
     } else {
-      log("Notification forward failed:", String(e?.message ?? e));
+      log("Notification forward failed:", errorMessage(e));
     }
   }
 }
