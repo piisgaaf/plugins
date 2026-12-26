@@ -30,6 +30,7 @@ A correct implementation demonstrates:
 | Show the board as an **SVG image** ([show-board.md](../rendering/show-board.md)); `fen_to_board` only as text fallback or to check a position yourself |Always — show the board before explaining it|
 |`analyze_position`|Always — get top moves and evaluation|
 |`get_variation`|When the user wants to see the main continuation, or asks for one side's plan (see §1.6)|
+|`analyze_deep`|When the user wants a deeper look (see §1.7)|
 |`identify_opening`|When the position arises from an opening (move number ≤ 15 or recognizable pawn structure)|
 
 ---
@@ -115,6 +116,7 @@ End with a short offer:
 - "Want me to explain why the alternatives are weaker?" → triggers F02 (Compare Candidate Moves)
 - "Shall I show the main continuation a few moves further?"
 - "Would you like to know the typical plans for both sides from here?"
+- In a closed or strategic position: "Shall I look deeper at the plan? That takes a few minutes." → §1.7
 
 Then, if a working folder is available ([SKILL.md §1.7.1](../SKILL.md#171--working-folder-decide-once-per-conversation)), and the position comes from an opening, ask "Add this to your opening notebook?": see [F36 §1.6](../r03-prepare-and-understand-openings/f36-opening-notebook.md#16--when-to-offer-saving).
 
@@ -147,3 +149,14 @@ If the asked side's ideas are still unclear, call `get_variation` with `for_side
 Use the "The plan" heading from §1.5.6, written for the asked side. Keep the evaluation White-perspective: a positive score means White is better, even though Black is to move.
 
 If a working folder is available ([SKILL.md §1.7.1](../SKILL.md#171--working-folder-decide-once-per-conversation)), and the position comes from an opening, end with "Add this to your opening notebook?" ([F36 §1.6](../r03-prepare-and-understand-openings/f36-opening-notebook.md#16--when-to-offer-saving)), also when the position is past the opening book.
+
+---
+
+## 1.7.  Deep analysis
+
+When the user asks for a deeper look, or accepts the offer in Step 7:
+
+1. Say that it takes a few minutes (on the Raspberry Pis about 2–5 minutes at depth 30).
+2. Call `analyze_deep` with the FEN (default depth 30, 3 alternatives). While `complete` is false, call it again with exactly the same arguments, each time with a one-line note such as "Depth 27 of 30 so far…". If the user would rather not wait, use the line you have and say which depth it is.
+3. Explain from the deep line (`plies`/`line`; the first ply is the side to move's best move): the idea of the first move, then the plan from the moves of each side, as in §1.5.6 and §1.6.2. Use `alternatives` to say briefly why the other moves are weaker. Compare with the depth-20 analysis only where they differ ("a deeper look prefers …").
+4. Keep the explanation as short as in §1.5.6: depth is a reason to trust the plan more, not to show more moves.

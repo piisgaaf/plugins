@@ -72,12 +72,20 @@ Always use the chess_engine tools for technical chess work.
 | Tool | Purpose |
 |---|---|
 | `analyze_position` | Analyze a FEN; returns top moves with centipawn evaluation, depth, and principal variation |
+| `analyze_deep` | One line searched deep (depth 26–35, default 30) with its plan, plus up to 4 alternatives at depth 22. Takes minutes, over several calls: see below |
 | `get_best_move` | Return the single best move for a position at a given depth |
 | `evaluate_move` | Evaluate a specific move in a position; returns centipawn loss vs best |
 | `compare_moves` | Evaluate two or more candidate moves at equal depth and rank them by centipawn loss relative to the strongest candidate |
 | `get_variation` | Get the principal variation (main line) from a position to a given depth. Each ply is labelled with its side (`plies`, `line`). Pass `for_side` to get a hypothetical line for the side **not** to move (that side's plan) |
 | `get_threats` | Detect what the side NOT to move is threatening, via a null-move probe; returns candidate threats with an `eval_swing_cp` for severity judgment |
 | `build_puzzle` | Check whether a position is a reliable puzzle for the side to move (one good move at every step, confirmed deeper); returns the solution labelled by side, a `theme_hint` (mate, material, defence) and the puzzle as PGN, or the `reason` it is not a puzzle. Used by F15 |
+
+**Depth:** the engine tools take depth up to 24; the default (20) is enough for coaching, and deeper rarely changes the best move. When the user wants a deeper look — why a move works, or the plan in a closed or strategic position — use `analyze_deep`:
+
+- Tell the user first that it takes a few minutes.
+- Each call replies within about two minutes. While `complete` is false, call it again with exactly the same arguments, and give a one-line progress note (`depth_reached` of `depth_target`).
+- When the user would rather not wait, explain from the line you have and say which depth it is. `complete: true` with `depth_reached` below `depth_target` means the time limit stopped the search: that line is the answer.
+- Read the line from `plies`/`line` (each ply labelled with its side), never as a bare move list.
 
 ### 1.2.2.  Board tools
 

@@ -27,6 +27,7 @@ A correct implementation demonstrates:
 | `get_variation` | To trace the follow-up plan 2–3 moves deep when relevant |
 | `apply_move` | To reach the position after the recommended move, for follow-up analysis |
 | `analyze_position` | On the resulting position after the best move, to show what was achieved |
+| `analyze_deep` | When the user wants a deeper look at why the move works (Step 8) |
 
 ---
 
@@ -99,6 +100,9 @@ End with a targeted offer based on what was left unexplained:
 - "Want me to show the main line a few moves further?"
 - "Shall I explain why [specific alternative] loses material?"
 - "Would you like to compare all the top candidate moves side by side?" → triggers F03
+- In a closed or strategic position: "Shall I look deeper at why this works? That takes a few minutes."
+
+When the user accepts, or asks for a deeper look, follow [F01 §1.7](f01-analyze-position.md#17--deep-analysis): `analyze_deep` on the position before the move, called again while `complete` is false. If its best move is not the move you explained, say so plainly and explain the difference.
 
 ---
 
