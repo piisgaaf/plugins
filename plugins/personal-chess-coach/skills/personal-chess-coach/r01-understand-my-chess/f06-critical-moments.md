@@ -23,6 +23,7 @@ A correct implementation demonstrates:
 | `load_pgn` | Always, first — parse the PGN and replay the whole game in one call |
 | `evaluate_game` | Once, after `load_pgn` — evaluate every move played in one call (from move ~8 onward) |
 | `evaluate_move` | Only as a fallback, once per ply, when `evaluate_game` fails |
+| `analyze_deep` | Only when the user accepts the deep look at one critical moment (Step 7), through [F01 §1.7](f01-analyze-position.md#17--deep-analysis) |
 | Show the board as an **SVG image** ([show-board.md](../rendering/show-board.md)); `fen_to_board` only as text fallback or to check a position yourself | On the position before each identified critical moment |
 
 This feature reuses the same tools as [F05](f05-analyze-my-games.md#14--mcp-tools-used) — the difference is entirely in scope and presentation, not in engine interaction. No opening identification (`identify_opening`) is needed here; F06 does not narrate the opening.
@@ -95,6 +96,7 @@ End with a targeted offer:
 - "Want me to explain exactly why [move] was the losing moment?" → triggers F02
 - "Shall I compare what was played against the best alternative at that point?" → triggers F03
 - "Want the full game analysis with opening and summary?" → triggers F05
+- When the most important critical moment was in a closed or strategic position (its loss is not explained by a short forcing line): "Want a deep look at move [N]? The engine searches that position for a few minutes to show the plan behind [best move]." → [F01 §1.7](f01-analyze-position.md#17--deep-analysis) on the position before move [N]. Offer it for at most one move, never for a tactical mistake or for the whole game. Afterwards, say how the move played fits the deep line, with its `cp_loss` from `evaluate_game`.
 
 ---
 

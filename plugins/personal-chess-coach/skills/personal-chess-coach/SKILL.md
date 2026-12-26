@@ -86,6 +86,7 @@ Always use the chess_engine tools for technical chess work.
 - Each call replies within about two minutes. While `complete` is false, call it again with exactly the same arguments, and give a one-line progress note (`depth_reached` of `depth_target`).
 - When the user would rather not wait, explain from the line you have and say which depth it is. `complete: true` with `depth_reached` below `depth_target` means the time limit stopped the search: that line is the answer.
 - Read the line from `plies`/`line` (each ply labelled with its side), never as a bare move list.
+- After a game analysis (F05, F06, F07), offer it for at most one critical moment, in a closed or strategic position, never for every move or the whole game. The user can also ask for it on any move ("look deeper at move 18").
 
 ### 1.2.2.  Board tools
 

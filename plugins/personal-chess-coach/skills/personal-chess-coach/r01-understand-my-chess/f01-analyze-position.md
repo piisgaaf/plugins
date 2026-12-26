@@ -154,7 +154,7 @@ If a working folder is available ([SKILL.md §1.7.1](../SKILL.md#171--working-fo
 
 ## 1.7.  Deep analysis
 
-When the user asks for a deeper look, or accepts the offer in Step 7:
+When the user asks for a deeper look, or accepts the offer in Step 7 (or the one after a game analysis: F05, F06, F07):
 
 1. Say that it takes a few minutes (on the Raspberry Pis about 2–5 minutes at depth 30).
 2. Call `analyze_deep` with the FEN (default depth 30, 3 alternatives). While `complete` is false, call it again with exactly the same arguments, each time with a one-line note such as "Depth 27 of 30 so far…". If the user would rather not wait, use the line you have and say which depth it is.

@@ -25,6 +25,7 @@ A correct implementation demonstrates:
 | `identify_opening` | Once, on the position after the opening phase (roughly move ≤ 15), to get the opening name and ECO code |
 | `evaluate_game` | Once, after `load_pgn` — evaluate every move played in one call: `cp_loss`, `best_move` and `is_best_move` per ply |
 | `evaluate_move` | Only as a fallback, once per ply, when `evaluate_game` fails |
+| `analyze_deep` | Only when the user accepts the deep look at one critical moment (Step 7), through [F01 §1.7](f01-analyze-position.md#17--deep-analysis) |
 
 `load_pgn` does the PGN-specific work (header parsing, movetext cleanup, replaying every move against a live board) in a single call, returning header tags, the starting FEN, and every ply with its SAN move and the FEN before/after it was played. `evaluate_game` then evaluates every move of the same PGN in one call, on the server, in parallel: never evaluate a game with one `evaluate_move` call per ply.
 
@@ -112,6 +113,7 @@ End with a targeted offer:
 - "Want me to go deeper on move [N] and explain exactly why [best move] works?" → triggers F02
 - "Shall I compare what was played against the engine's top alternatives at that point?" → triggers F03
 - "Want to look at the opening in more detail?" → triggers F04
+- When the most important critical moment was in a closed or strategic position (its loss is not explained by a short forcing line): "Want a deep look at move [N]? The engine searches that position for a few minutes to show the plan behind [best move]." → [F01 §1.7](f01-analyze-position.md#17--deep-analysis) on the position before move [N]. Offer it for at most one move, never for a tactical mistake or for the whole game. Afterwards, say how the move played fits the deep line, with its `cp_loss` from `evaluate_game`.
 
 Then, if a working folder is available ([SKILL.md §1.7.1](../SKILL.md#171--working-folder-decide-once-per-conversation)) and the opening was identified, end with one short question: **"Add the [opening] ideas to your opening notebook?"**, from the side the user played → triggers [F36](../r03-prepare-and-understand-openings/f36-opening-notebook.md) (see its §1.6 for when to ask).
 
