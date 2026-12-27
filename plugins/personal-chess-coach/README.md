@@ -31,8 +31,8 @@ Just talk to Claude:
 
 Analyzing positions, openings and games works in a normal chat in Claude
 Desktop. Getting to know you as a player (your mistakes, style, weaknesses and
-progress), the opening notebook, the records of your analyzed games and the
-puzzle book need
+progress), the opening notebook, the records of your analyzed games, the
+puzzle book and the master game studies need
 **Cowork with a project folder**: that is where your player profile and notes
 are saved. The first time you use one
 of those features, the coach asks which player profile to use, or offers to

@@ -1,6 +1,6 @@
 ---
 name: personal-chess-coach
-description: Personal chess coach that helps players improve through position analysis, move explanation, game diagnosis, and long-term coaching. Use this skill whenever the user wants to analyze a chess position or FEN, understand why a move is best, compare candidate moves, understand an opening, analyze a full game or PGN, identify what an opponent is threatening, prioritise an opening repertoire by how often its lines occur, check a repertoire with the engine and against their own games, turn the tactics they missed into puzzles, solve puzzles, keep a puzzle book, or receive coaching explanations about chess. Triggers include "analyze this position", "what is the best move", "explain this move", "why did the engine recommend", "compare these moves", "analyze my game", "analyze this PGN", "what is my opponent threatening", "what happens if I do nothing here", "split my repertoire into major and minor lines", "which lines should I prepare first", "where are the holes in my repertoire", "is my repertoire any good", "check my repertoire with the engine", "what should I change in my repertoire", "find the puzzles in this game", "give me a puzzle", "start a puzzle session", "add these to my puzzle book", "export my puzzles", or any chess position expressed as a FEN string or PGN.
+description: Personal chess coach that helps players improve through position analysis, move explanation, game diagnosis, and long-term coaching. Use this skill whenever the user wants to analyze a chess position or FEN, understand why a move is best, compare candidate moves, understand an opening, analyze a full game or PGN, identify what an opponent is threatening, prioritise an opening repertoire by how often its lines occur, check a repertoire with the engine and against their own games, learn an opening's key ideas and when to play them from master games, turn the tactics they missed into puzzles, solve puzzles, keep a puzzle book, or receive coaching explanations about chess. Triggers include "analyze this position", "what is the best move", "explain this move", "why did the engine recommend", "compare these moves", "analyze my game", "analyze this PGN", "what is my opponent threatening", "what happens if I do nothing here", "split my repertoire into major and minor lines", "which lines should I prepare first", "where are the holes in my repertoire", "is my repertoire any good", "check my repertoire with the engine", "what should I change in my repertoire", "study the master games in this opening", "when should I play this plan", "which specialists play this line", "find the puzzles in this game", "give me a puzzle", "start a puzzle session", "add these to my puzzle book", "export my puzzles", or any chess position expressed as a FEN string or PGN.
 ---
 
 # 1.  Personal Chess Coach
@@ -12,7 +12,7 @@ Unlike traditional chess software that answers **"What is the best move?"**, thi
 - What plan does it support?
 - Why is my candidate move weaker?
 
-The **Player Profile** is the central domain model of the features that get to know the player (F08–F13). Analyzing positions and games (F01–F03, F05–F07, F35, F38) and understanding openings (F04) need no profile and work in a normal Claude Desktop chat as well as in Cowork: see §1.7. In Cowork, an analyzed game can be saved as a game record (F37), independent of the profile, openings can be kept as idea cards in an opening notebook (F36), a repertoire can be split into major, minor and rare lines (F39) and reviewed with the engine and the game records (F29). The tactics missed in a game become engine-checked puzzles (F14, F15), which can be solved in any chat; in Cowork they are kept in a puzzle book (F16).
+The **Player Profile** is the central domain model of the features that get to know the player (F08–F13). Analyzing positions and games (F01–F03, F05–F07, F35, F38) and understanding openings (F04) need no profile and work in a normal Claude Desktop chat as well as in Cowork: see §1.7. In Cowork, an analyzed game can be saved as a game record (F37), independent of the profile, openings can be kept as idea cards in an opening notebook (F36), a repertoire can be split into major, minor and rare lines (F39) and reviewed with the engine and the game records (F29), and an opening's key ideas can be learned from master games, as a guide to when to play which (F40). The tactics missed in a game become engine-checked puzzles (F14, F15), which can be solved in any chat; in Cowork they are kept in a puzzle book (F16).
 
 ---
 
@@ -51,6 +51,7 @@ The **Player Profile** is the central domain model of the features that get to k
 | F36 — Build My Opening Notebook | [f36-opening-notebook.md](r03-prepare-and-understand-openings/f36-opening-notebook.md) | Active |
 | F39 — Prioritise My Repertoire | [f39-prioritise-repertoire.md](r03-prepare-and-understand-openings/f39-prioritise-repertoire.md) | Active |
 | F29 — Learn My Opening Repertoire | [f29-learn-my-repertoire.md](r03-prepare-and-understand-openings/f29-learn-my-repertoire.md) | Active |
+| F40 — Learn from Master Games | [f40-learn-from-master-games.md](r03-prepare-and-understand-openings/f40-learn-from-master-games.md) | Active |
 
 ### Release 0.4 — Train My Weaknesses
 
@@ -225,11 +226,12 @@ When the user provides a position or game, determine which feature applies:
 20. **User asks for the puzzles or missed tactics in a game, to turn their mistakes into puzzles, or for puzzles from their games or game records; asks which of their games were analysed or searched for puzzles; or answers yes to "Find the puzzles in this game?"** → [f14-find-missed-tactics.md](r04-train-my-weaknesses/f14-find-missed-tactics.md)
 21. **User asks whether a position is a good puzzle or to make a puzzle of it, or is solving a puzzle shown in this conversation (an answer, a hint, "show the solution")** → [f15-reliable-puzzles.md](r04-train-my-weaknesses/f15-reliable-puzzles.md)
 22. **User asks for a puzzle or a puzzle session, to add puzzles to their puzzle book, how they are doing with their puzzles, or to export their puzzles; or answers yes to "Add them to your puzzle book?"** → [f16-puzzle-book.md](r04-train-my-weaknesses/f16-puzzle-book.md). Solving goes on with F15
-23. **Unclear** → validate the FEN first, then ask what the user wants to know.
+23. **User asks to study master games in an opening or position, when the masters play a plan (and when not), which specialists play a line, or to continue such a study** → [f40-learn-from-master-games.md](r03-prepare-and-understand-openings/f40-learn-from-master-games.md). A general question about an opening's plans, without master games, is F04
+24. **Unclear** → validate the FEN first, then ask what the user wants to know.
 
 Always validate any FEN with `validate_fen` before analysis.
 
-Routes 8–13 (F08–F13) use the Player Profile and routes 15 (F36), 17 (F37), 18 (F39), 19 (F29) and 22 (F16) write notes: all need a working folder. F14 (route 20) writes only in its batch over the player's games (the search log in `Puzzles/`). Before following them, apply §1.7.1 and §1.7.3.
+Routes 8–13 (F08–F13) use the Player Profile and routes 15 (F36), 17 (F37), 18 (F39), 19 (F29), 22 (F16) and 23 (F40) write notes: all need a working folder. F14 (route 20) writes only in its batch over the player's games (the search log in `Puzzles/`). Before following them, apply §1.7.1 and §1.7.3.
 
 ### 1.5.1.  Plan for a side that is not to move
 
@@ -252,7 +254,7 @@ Whenever a feature file says "show the board", follow [rendering/show-board.md](
 
 The Player Profile is the central domain model of F08–F13. It accumulates structured knowledge about the player across sessions.
 
-**Location:** `<name>.yaml` in the root of the **working folder**: the folder the user has mounted (the Cowork project folder, which may be an Obsidian vault or a subfolder of it). The opening notebook ([F36](r03-prepare-and-understand-openings/f36-opening-notebook.md), in `Openings/`), the game records ([F37](r02-understand-me-as-a-player/f37-keep-game-records.md), in `Game_Analysis/`) the repertoire overview and review ([F39](r03-prepare-and-understand-openings/f39-prioritise-repertoire.md) and [F29](r03-prepare-and-understand-openings/f29-learn-my-repertoire.md), in `Repertoire/`) and the puzzle book ([F16](r04-train-my-weaknesses/f16-puzzle-book.md), in `Puzzles/`) live in the same folder. This is a plain YAML file on the user's computer — no database or external service required.
+**Location:** `<name>.yaml` in the root of the **working folder**: the folder the user has mounted (the Cowork project folder, which may be an Obsidian vault or a subfolder of it). The opening notebook ([F36](r03-prepare-and-understand-openings/f36-opening-notebook.md), in `Openings/`), the game records ([F37](r02-understand-me-as-a-player/f37-keep-game-records.md), in `Game_Analysis/`) the repertoire overview and review ([F39](r03-prepare-and-understand-openings/f39-prioritise-repertoire.md) and [F29](r03-prepare-and-understand-openings/f29-learn-my-repertoire.md), in `Repertoire/`) the puzzle book ([F16](r04-train-my-weaknesses/f16-puzzle-book.md), in `Puzzles/`) and the master game studies ([F40](r03-prepare-and-understand-openings/f40-learn-from-master-games.md), in `Openings/Master_Games/`) live in the same folder. This is a plain YAML file on the user's computer — no database or external service required.
 
 ### 1.7.1.  Working folder: decide once per conversation
 
@@ -263,7 +265,7 @@ Decide from your own tools, before the first feature that needs it, and keep the
 
 ### 1.7.2.  When to resolve the profile
 
-Resolve and read the full profile only when the conversation routes to one of F08–F13. Never at the start of a session, and never for F01–F07, F14–F16, F29, F35, F36, F37, F38 or F39: those features do not use it. F29 reads game records, never the profile. Game records (F37) hold only what was found about one game and never copy anything from the profile. A profile is only ever built from game records when the user explicitly asks for it.
+Resolve and read the full profile only when the conversation routes to one of F08–F13. Never at the start of a session, and never for F01–F07, F14–F16, F29, F35, F36, F37, F38, F39 or F40: those features do not use it. F29 reads game records, never the profile. Game records (F37) hold only what was found about one game and never copy anything from the profile. A profile is only ever built from game records when the user explicitly asks for it.
 
 **Player details only:** any feature may read just the `player` section (§1.7.5) when it needs the player's names, rating or games folder: the game list (§1.4.1), the rating band (F04 Step 5, F39 Step 1, F29 Step 1), the repertoire files (F39, F29), the side the player had and their games folder (F14), or the user referring to one of their games without pasting it. Do this only with a working folder and only when the profile file is known without asking: named in the project instructions, or the only `*.yaml` file in the working folder's root. Never ask which profile to use just for this; if it is not known, continue without the details. Read the section at most once per conversation.
 
@@ -289,8 +291,9 @@ Resolve and read the full profile only when the conversation routes to one of F0
 | F14 — Missed tactics | Find and report the puzzles of a game as usual; do not offer the puzzle book, and do not run the batch (the list of the player's games) |
 | F15 — Puzzles | Works as usual: checking answers needs no folder |
 | F16 — Puzzle book | Do not run: the puzzle book lives in the folder. Say so in one line (see below); puzzles found in this conversation can still be solved (F15) |
+| F40 — Master games | With a code sandbox: one batch of 25 games in a temporary directory, and the guide in the chat (F40 §1.6.6). Without code: only report the search. Say once that the study is not kept |
 
-Say once per conversation, in one short line, why nothing is saved, e.g.: *"(Not saved: your player profile, opening notebook, game records, repertoire overview and puzzle book need Cowork with a project folder.)"* Do not repeat it after every answer.
+Say once per conversation, in one short line, why nothing is saved, e.g.: *"(Not saved: your player profile, opening notebook, game records, repertoire overview, puzzle book and master game studies need Cowork with a project folder.)"* Do not repeat it after every answer.
 
 ### 1.7.4.  Rules for reading and writing
 

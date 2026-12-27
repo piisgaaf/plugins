@@ -105,6 +105,7 @@ End with a targeted offer:
 - "Shall I compare two of these typical replies?" → triggers F03
 - "Want to see why one particular line is currently considered best?" → triggers F02
 - "Add this to your opening notebook?" → triggers [F36](f36-opening-notebook.md) (see its §1.6 for when to ask; only with a working folder, [SKILL.md §1.7.1](../SKILL.md#171--working-folder-decide-once-per-conversation))
+- "Want to see when the masters play one of these plans, and when not?" → triggers [F40](f40-learn-from-master-games.md) (a study of master games, with a guide per idea); offer it only when the user asks about a plan's timing or a specific manoeuvre
 
 ---
 

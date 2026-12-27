@@ -1,0 +1,134 @@
+filters:
+  or:
+    - file.hasTag("master-game")
+    - file.hasTag("master-study")
+formulas:
+  game: "file.asLink()"
+properties:
+  formula.game:
+    displayName: Game
+  note.study:
+    displayName: Study
+  note.player:
+    displayName: Player
+  note.player_rating:
+    displayName: Rating
+  note.opponent:
+    displayName: Opponent
+  note.opponent_rating:
+    displayName: Opp. rating
+  note.year:
+    displayName: Year
+  note.result:
+    displayName: Result
+  note.score:
+    displayName: Score
+  note.event:
+    displayName: Event
+  note.downloaded:
+    displayName: Downloaded
+  note.at_position:
+    displayName: At position
+  note.games_total:
+    displayName: Games in database
+  note.games_listed:
+    displayName: Listed
+  note.games_downloaded:
+    displayName: Downloaded
+views:
+  - type: table
+    name: This study
+    filters:
+      and:
+        - file.hasTag("master-game")
+        - file.folder == this.file.folder
+    order:
+      - formula.game
+      - note.year
+      - note.player
+      - note.player_rating
+      - note.opponent
+      - note.opponent_rating
+      - note.result
+      - note.event
+      - note.downloaded
+    sort:
+      - property: note.year
+        direction: ASC
+      - property: note.player
+        direction: ASC
+  - type: table
+    name: Specialists
+    filters:
+      and:
+        - file.hasTag("master-game")
+    groupBy:
+      property: note.player
+      direction: ASC
+    order:
+      - formula.game
+      - note.study
+      - note.year
+      - note.opponent
+      - note.opponent_rating
+      - note.result
+    sort:
+      - property: note.year
+        direction: ASC
+  - type: table
+    name: By year
+    filters:
+      and:
+        - file.hasTag("master-game")
+    groupBy:
+      property: note.study
+      direction: ASC
+    order:
+      - formula.game
+      - note.year
+      - note.player
+      - note.opponent
+      - note.result
+      - note.event
+    sort:
+      - property: note.year
+        direction: ASC
+      - property: note.player
+        direction: ASC
+  - type: table
+    name: To download
+    filters:
+      and:
+        - file.hasTag("master-game")
+        - note.downloaded == false
+    order:
+      - formula.game
+      - note.study
+      - note.year
+      - note.player
+    sort:
+      - property: note.year
+        direction: ASC
+  - type: table
+    name: Unconfirmed
+    filters:
+      and:
+        - file.hasTag("master-game")
+        - note.at_position == false
+    order:
+      - formula.game
+      - note.study
+      - note.year
+      - note.player
+      - note.downloaded
+  - type: table
+    name: Studies
+    filters:
+      and:
+        - file.hasTag("master-study")
+    order:
+      - formula.game
+      - note.games_total
+      - note.games_listed
+      - note.games_downloaded
+      - note.updated

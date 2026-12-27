@@ -155,6 +155,8 @@ Tell the user in one line what happened, with the path, e.g.:
 > Updated `Openings/Black/Sicilian Defense, Najdorf Variation (B90) 6.Be3 e5.md`: new key position 9.Qd2 Nbd7 10.f3, two ideas added.
 > Saved to `Openings/Black/Sicilian Defense, Najdorf Variation (B90) 6.Be3 e5 7.Nf3.md` (new branch, linked from its parent).
 
+**Master game studies:** a card's plans can be checked against master games with [F40](f40-learn-from-master-games.md), which writes its own guide in `Openings/Master_Games/`. F40 reads the card but never changes it; a card is only updated from a guide when the user asks, through this feature.
+
 ---
 
 ## 1.8.  Splitting a card
