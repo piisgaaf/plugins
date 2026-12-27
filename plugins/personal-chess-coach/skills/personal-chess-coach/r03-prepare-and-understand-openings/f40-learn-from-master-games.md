@@ -7,6 +7,7 @@
 > "Which specialists play this line as Black, and what do they do?"
 > "Learn this opening from the masters, 2500+."
 > "Go on with my master games study." / "Download the rest of the games."
+> "In this position, describe the main ideas, when to use them and when not: f2-f4-f5, e4-e5, a2-a4 followed by Nb1-a3." (without "master games": arrives here when the user chooses the master games in "Ideas and when to play them", [SKILL.md §1.5](../SKILL.md#15--workflow-entrypoint))
 
 ## 1.2.  Capability unlocked
 

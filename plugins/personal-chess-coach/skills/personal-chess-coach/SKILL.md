@@ -204,10 +204,10 @@ Accept: a single number, a comma-separated list, a range ("2–4"), or "all". On
 
 When the user provides a position or game, determine which feature applies:
 
-1. **Bare position / FEN / board diagram / board picture** → [f01-analyze-position.md](r01-understand-my-chess/f01-analyze-position.md). For a board picture or a board diagram, first follow [input/board-image.md](input/board-image.md) to obtain a checked FEN (§1.2.7)
+1. **Bare position / FEN / board diagram / board picture** → [f01-analyze-position.md](r01-understand-my-chess/f01-analyze-position.md). For a board picture or a board diagram, first follow [input/board-image.md](input/board-image.md) to obtain a checked FEN (§1.2.7). A question about when to play named ideas or plans in the position (and when not): see "Ideas and when to play them" below the list first
 2. **"Why is X the best move?" or "Explain this move"** → [f02-explain-best-move.md](r01-understand-my-chess/f02-explain-best-move.md)
 3. **User gives 2+ moves and asks which is better / to compare them** → [f03-compare-candidate-moves.md](r01-understand-my-chess/f03-compare-candidate-moves.md)
-4. **User asks about an opening by name, or asks for typical plans/continuations rather than asking to evaluate a specific move** → [f04-understand-opening-positions.md](r03-prepare-and-understand-openings/f04-understand-opening-positions.md). A question about one side's plan in a *specific position* (a FEN) is not an opening question: route it to F01, and if that side is not to move, apply §1.5.1
+4. **User asks about an opening by name, or asks for typical plans/continuations rather than asking to evaluate a specific move** → [f04-understand-opening-positions.md](r03-prepare-and-understand-openings/f04-understand-opening-positions.md). A question about one side's plan in a *specific position* (a FEN) is not an opening question: route it to F01, and if that side is not to move, apply §1.5.1. A question about when to play named ideas or plans (and when not), in a position or an opening: see "Ideas and when to play them" below the list first
 5. **User provides a full game as a PGN or move list and asks for a full analysis (opening, critical moments, summary)** → [f05-analyze-my-games.md](r01-understand-my-chess/f05-analyze-my-games.md)
 6. **User provides a full game as a PGN or move list and asks specifically where the game turned / for the critical moments, without asking for a full write-up** → [f06-critical-moments.md](r01-understand-my-chess/f06-critical-moments.md)
 7. **User provides a full game as a PGN or move list and asks for move-by-move coaching annotations, rather than a narrative summary or just the turning points** → [f07-annotate-game.md](r01-understand-my-chess/f07-annotate-game.md)
@@ -226,8 +226,19 @@ When the user provides a position or game, determine which feature applies:
 20. **User asks for the puzzles or missed tactics in a game, to turn their mistakes into puzzles, or for puzzles from their games or game records; asks which of their games were analysed or searched for puzzles; or answers yes to "Find the puzzles in this game?"** → [f14-find-missed-tactics.md](r04-train-my-weaknesses/f14-find-missed-tactics.md)
 21. **User asks whether a position is a good puzzle or to make a puzzle of it, or is solving a puzzle shown in this conversation (an answer, a hint, "show the solution")** → [f15-reliable-puzzles.md](r04-train-my-weaknesses/f15-reliable-puzzles.md)
 22. **User asks for a puzzle or a puzzle session, to add puzzles to their puzzle book, how they are doing with their puzzles, or to export their puzzles; or answers yes to "Add them to your puzzle book?"** → [f16-puzzle-book.md](r04-train-my-weaknesses/f16-puzzle-book.md). Solving goes on with F15
-23. **User asks to study master games in an opening or position, when the masters play a plan (and when not), which specialists play a line, or to continue such a study** → [f40-learn-from-master-games.md](r03-prepare-and-understand-openings/f40-learn-from-master-games.md). A general question about an opening's plans, without master games, is F04
+23. **User asks to study master games in an opening or position, when the masters play a plan (and when not), which specialists play a line, or to continue such a study; or chooses the master games in "Ideas and when to play them" below** → [f40-learn-from-master-games.md](r03-prepare-and-understand-openings/f40-learn-from-master-games.md). A general question about an opening's plans, without master games, is F04
 24. **Unclear** → validate the FEN first, then ask what the user wants to know.
+
+**Ideas and when to play them.** When the user asks when to play one or more ideas or plans, and when not (e.g. "describe the main ideas, when to use them and when not: f2-f4-f5, e4-e5, a2-a4"), in a position or an opening, without asking for master games, ask once before answering:
+
+> *"Shall I answer from the engine and chess knowledge (quick), or study the master games of this position: search them, check each idea against the games and the engine, and save a guide in `Openings/Master_Games/` (takes longer)?"*
+
+- **Quick** → F01 for a position (a FEN; apply §1.5.1 if that side is not to move), F04 for an opening.
+- **Master games** → [F40](r03-prepare-and-understand-openings/f40-learn-from-master-games.md), from its Step 1, with the user's ideas as the key ideas.
+- **Without a working folder** (§1.7.1), the second option says instead: "… and give the guide here (one batch of 25 games; nothing is saved)" (F40 §1.6.6).
+- **Do not ask** when the user already said which (e.g. "quickly", "from the masters", "study the master games"), or already answered it for this position in this conversation: follow that choice.
+
+`search_master_games` and `fetch_master_games` are used only within F40: a quick answer never searches or cites master games.
 
 Always validate any FEN with `validate_fen` before analysis.
 

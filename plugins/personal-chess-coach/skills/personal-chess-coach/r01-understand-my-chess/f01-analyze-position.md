@@ -33,6 +33,8 @@ A correct implementation demonstrates:
 |`analyze_deep`|When the user wants a deeper look (see §1.7)|
 |`identify_opening`|When the position arises from an opening (move number ≤ 15 or recognizable pawn structure)|
 
+**Master games only through F40.** `search_master_games` and `fetch_master_games` are used only within [F40](../r03-prepare-and-understand-openings/f40-learn-from-master-games.md), never for a quick answer here; a quick answer never cites master games or their results. A question about when to play named ideas (and when not) first goes through "Ideas and when to play them" ([SKILL.md §1.5](../SKILL.md#15--workflow-entrypoint)).
+
 ---
 
 ## 1.5.  Workflow
