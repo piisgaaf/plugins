@@ -14,6 +14,9 @@ How to recognise which plan to play as {{color_name}}, checked against the maste
 
 <!-- guide: written by the coach below this line. Layout:
 
+First line, when there is an opening card for this position: Opening card: [[<White or Black>/<card name>]]
+The summary of this guide goes in that card ("### Which plan when" under "My plan"); this note keeps the details.
+
 ## When to play which idea
 A table: Situation (the opponent's set-up, or the position itself) | Main idea | In the games (a short count, e.g. "3½ out of 5").
 Then "Questions at the board": three to five numbered questions, in the order to ask them.

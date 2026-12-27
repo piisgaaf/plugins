@@ -13,18 +13,21 @@
 
 The user learns an opening's **key ideas** and how to recognise **when to play them**, from the games of the masters who play it. The result is a **guide** per study: for each idea, what it does, the signs to play it and the signs not to (with what to play instead), what the engine says, the key games and how sure we are; with several ideas, a table of **when to play which**. The masters' games and the engine only **verify** the rules: the guide is not a list of which game played what.
 
+The **summary** goes where the user looks for an opening's explanations: the opening card ([F36](f36-opening-notebook.md)), in a "Which plan when" section under "My plan", linked to the guide. The **details** (engine checks, key games, how sure we are) stay in the guide, as the evidence behind the card.
+
 The games come from the Lichess masters database: the games that reached a position, for one colour, filtered by rating (both players), players and years, optionally only the **specialists** (the players with the most games in the line). Each game is a note with its PGN, shown in an Obsidian Base; the folder is the record of progress, so a study can be continued in a later session.
 
 ## 1.3.  Validation
 
 A correct implementation demonstrates:
 
-- The study's position is checked (`fen_to_board`) and named (`identify_opening`) before the search; the user agrees the colour, level, specialists and key ideas
+- The study's position is checked (`fen_to_board`) and named (`identify_opening`) before the search; the user agrees the colour, level, specialists and key ideas, each named from that position (pawn routes from where the pawn stands)
 - Every write to a study or game note goes through `scripts/masterbase.py`; the guide note is created by the script and written below its marker
 - All games are downloaded before an idea is counted; games that did not really reach the position (`at_position: false`) are left out of the counts
 - Each idea starts with a rule in board terms, and the rule is checked with `count` and with the engine at two moments (the decision, and once the pieces are committed)
 - Every count and every claim about a game in the guide matches `count`'s output or the game's PGN; groups of fewer than five games are called small
 - Game links appear only under "Key games", as Markdown links to the game notes
+- The summary ("Which plan when": table, questions at the board, one or two lines per idea, link to the guide) goes in the opening card under "My plan", only after the user's yes; without a card, F36 is offered first; the guide links back to the card
 - No centipawns in the guide or the answer
 - Changed filters keep the games already in the study; notes that no longer match are listed, never deleted by the coach
 - Without a working folder nothing is written to disk that is meant to last, and the guide is given in the chat
@@ -48,7 +51,7 @@ Openings/
 
 **Study name:** `<opening> (<Colour>)`, e.g. `Ruy Lopez, Closed (White)`; add a short suffix when the position is a later one (`King's Indian, Classical, 9.Ne1 (Black)`).
 
-Templates are in this skill's `templates/` folder: [master-study.md](../templates/master-study.md), [master-game.md](../templates/master-game.md), [master-guide.md](../templates/master-guide.md) and [Master_Games.base](../templates/Master_Games.base). The script fills them; never write these notes by hand. You only write below the `<!-- coach notes ... -->` line of a game note, the `<!-- notes ... -->` line of the study note, and the `<!-- guide ... -->` line of the guide.
+Templates are in this skill's `templates/` folder: [master-study.md](../templates/master-study.md), [master-game.md](../templates/master-game.md), [master-guide.md](../templates/master-guide.md) and [Master_Games.base](../templates/Master_Games.base). The script fills them; never write these notes by hand. The summary goes in the opening card (`Openings/White/` or `Openings/Black/`, [F36](f36-opening-notebook.md)), not here: see Step 5.6. You only write below the `<!-- coach notes ... -->` line of a game note, the `<!-- notes ... -->` line of the study note, and the `<!-- guide ... -->` line of the guide.
 
 ## 1.5.  Tools used
 
@@ -85,6 +88,8 @@ masterbase.py --dir D init --study S --fen FEN --color C --opening "<identify_op
   [--top-players N] [--min-games N] --idea "<idea>" [--idea "<idea>" ...]
 ```
 
+**Name each idea from this position.** Check it against the board before `init`: a pawn route starts where the pawn stands now (`f3-f4-f5` when White's f-pawn is already on f3, not `f2-f4-f5`). A piece route may start on a square the piece only reaches later (`Nd7-f8-g6` while the knight is still on b8). `init` refuses a pawn route from the starting rank when that pawn is not there, and suggests the corrected name: agree it with the user and run `init` again. To rename an idea in an existing study: `masterbase.py --dir D filters --study S --idea "<idea>" [--idea ...]` (it replaces the whole list and needs no new search).
+
 ### 1.6.2.  Step 2 — Search
 
 ```
@@ -100,7 +105,7 @@ masterbase.py --dir D filters --study S --top-players none [--min-rating 2400]
 masterbase.py --dir D search --study S
 ```
 
-`filters` changes only the filters named (`none` clears one; `--player` replaces the list, `--no-players` clears it). The next `search` adds the games that now match. When the filters got narrower, it lists in `not_in_search` the notes that no longer match: they are kept, and `count` still reads them. Tell the user; deleting them is up to the user.
+`filters` changes only the filters named (`none` clears one; `--player` replaces the list, `--no-players` clears it; `--idea` replaces the key ideas). The next `search` adds the games that now match. When the filters got narrower, it lists in `not_in_search` the notes that no longer match: they are kept, and `count` still reads them. Tell the user; deleting them is up to the user.
 
 ### 1.6.3.  Step 3 — Download
 
@@ -140,6 +145,7 @@ masterbase.py --dir D count --study S --idea IDEA [--setup TOKEN ...] [--by N] [
 ```
 
 - `--idea`: a route `Nb1-d2-f1-g3` (one piece, move after move), a move `Nf5` (a knight arriving on f5), or `O-O`. Always the studied side's idea. Write a **pawn break as a route** (`f7-f5`, `b2-b4`): the move `f5` also counts a pawn recapturing on f5. A route misses a pawn that went in two steps (`b7-b6`, later `b6-b5`): check the PGNs when that matters.
+- **A `warning`** ("no game had a chance to play …") means the idea is probably named from the wrong square, or never possible here: check its name against the position (the warning lists where that piece or pawn stands), agree a corrected name with the user, rename it with `filters --idea` and count again. Never write "never played" from a count with this warning.
 - For every downloaded game it finds the studied side's **first chance** to play the idea (the first move is legal, the later squares of a route are empty), and reports the set-up there.
 - `--setup`: the set-up signs the rule names, as tokens: the opponent's `Bd3`, `g3`, `O-O`, the studied side's own `my O-O`, `my g6` (a piece or pawn standing on that square); `no g3` for the absence. Games are grouped by which signs were there. Start without `--setup`: the `tokens` list shows which signs go with the idea being played (compare `early` with `none`), and may show signs you did not think of.
 - `--by N`: played by move N counts as early; later goes in `late`.
@@ -163,13 +169,27 @@ Fill the idea's section in the guide, as in the template: the idea, signs to pla
 
 Once two or more ideas have entries, fill "When to play which idea" at the top: a table from the situation (the opponent's set-up, or the position itself when the first decision is the studied side's own move) to the idea, with a short count, and three to five questions at the board in the order to ask them.
 
-#### 5.6  The opening card
+#### 5.6  The summary in the opening card
 
-If the user has an opening card for this position (F36), end each idea with what the guide confirms, adjusts or contradicts there. Change the card only when the user asks (route 15, F36).
+The user reads an opening's explanations in its card ([F36](f36-opening-notebook.md), listed in `Openings.base`), so the summary goes there; the guide keeps the details.
+
+1. **Find the card** for the study's position, in the folder of the studied side (`Openings/White/` or `Openings/Black/`), as F36 Step 3 does: by its starting position or a key position, transpositions included.
+2. **No card:** offer to make one first: *"There is no opening card for this position yet. Shall I make one (F36), with the summary of this guide in it?"* On yes, follow F36 Steps 1–6, then continue here. On no, the summary stays in the guide only: say so in one line.
+3. **Write the section** "### Which plan when" at the end of the card's "My plan", in this layout:
+   - one line: what it is based on (e.g. "Based on 17 master games and engine tests."), and that these are guides, not rules;
+   - the table "Situation | Main plan | In the games" from the guide's "When to play which idea", with its short counts;
+   - "Questions at the board:" with the same numbered questions;
+   - per idea one or two bullets: when to play it and when not, with what to play instead; mark a point the guide calls "to check" with "(to check)";
+   - last line: `Details, engine checks and key games: [[<study> - guide]]`.
+
+   No engine lines, evaluations, game links or FENs: those stay in the guide. With one idea only, leave out the table and keep the questions and bullets.
+4. **Show it first:** show the section and ask *"Add this to your opening card?"*; write only after the user's yes. If the card already has a "Which plan when" section, show what changes (new rows, changed counts, new bullets) and replace the section only after the yes: it is the one part of a card that F40 rewrites. Update "In short" from it as F36 does (Step 5), and the card's `updated`.
+5. **Link back:** below the guide's marker, the first line is `Opening card: [[<side folder>/<card name>]]`.
+6. Where the guide contradicts a bullet elsewhere in the card (e.g. under "Piece placement and pawn breaks"), say so and leave that bullet as it is: changing it is F36's work, on the user's request.
 
 ### 1.6.6.  Without a working folder
 
-Follow [SKILL.md §1.7.3](../SKILL.md#173--without-a-working-folder). With a code sandbox, run the same steps with `D` a temporary directory (`mktemp -d`), using the fallback of Step 4 for the tools, and download one batch of 25 games only; give the guide in the chat instead of a note, and say once that the study is not kept. Without code execution, only report the search (Step 2: matching games and the specialists) and say that the guide needs Cowork with a project folder.
+Follow [SKILL.md §1.7.3](../SKILL.md#173--without-a-working-folder). With a code sandbox, run the same steps with `D` a temporary directory (`mktemp -d`), using the fallback of Step 4 for the tools, and download one batch of 25 games only; give the guide in the chat instead of a note (no card is written), and say once that the study is not kept. Without code execution, only report the search (Step 2: matching games and the specialists) and say that the guide needs Cowork with a project folder.
 
 ---
 
@@ -188,4 +208,5 @@ Follow [SKILL.md §1.7.3](../SKILL.md#173--without-a-working-folder). With a cod
 - [ ] Every count and claim in the guide was checked against `count` or the PGN; small groups are called small
 - [ ] Game links only under "Key games"; no centipawns
 - [ ] With two or more ideas: "When to play which idea" is filled
-- [ ] The opening card was only changed on the user's request
+- [ ] The summary is in the opening card's "Which plan when" (written after the user's yes, linked to the guide), or the user declined a card
+- [ ] The rest of the opening card was not changed

@@ -32,6 +32,20 @@ updated: {{YYYY-MM-DD}}
 ## My plan
 {{bullets, for the repertoire side: where the play is, what to aim for}}
 
+{{only when F40 (master games) wrote it, after the user's yes; otherwise leave out this whole subsection:
+### Which plan when
+Based on <n> master games and engine tests. These are guides, not rules.
+
+| Situation | Main plan | In the games |
+|---|---|---|
+
+Questions at the board:
+1. …
+
+- <one or two bullets per idea: when to play it, when not and what instead>
+
+Details, engine checks and key games: [[<study> - guide]]}}
+
 ## Opponent's plan
 {{bullets, for the other side}}
 

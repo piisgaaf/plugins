@@ -19,7 +19,7 @@ Where the opponent's choice changes the plan, the line gets its own **branch car
 A correct implementation demonstrates:
 
 - A new opening creates a card in the folder of the user's side, starting from the end of the main line or important variation (not simply the position analysed), with every section filled, its boards in `Openings/boards/` and the overview table (if missing)
-- The card has no engine lines, evaluations or side lines; the only moves are the line to the starting position and the key positions
+- The card has no engine lines, evaluations or side lines; the only moves are the line to the starting position and the key positions. The one exception: the counts from master games in a "Which plan when" section that F40 wrote
 - A deeper position with the same plans becomes a key position on that card: ideas merged, "In short" rewritten, nothing removed
 - A position where the opponent's choice changes the plan becomes a branch card, linked both ways with its parent
 - The offer says where the card starts and whether it is a new card, a branch or a key position; the user can change that
@@ -155,7 +155,7 @@ Tell the user in one line what happened, with the path, e.g.:
 > Updated `Openings/Black/Sicilian Defense, Najdorf Variation (B90) 6.Be3 e5.md`: new key position 9.Qd2 Nbd7 10.f3, two ideas added.
 > Saved to `Openings/Black/Sicilian Defense, Najdorf Variation (B90) 6.Be3 e5 7.Nf3.md` (new branch, linked from its parent).
 
-**Master game studies:** a card's plans can be checked against master games with [F40](f40-learn-from-master-games.md), which writes its own guide in `Openings/Master_Games/`. F40 reads the card but never changes it; a card is only updated from a guide when the user asks, through this feature.
+**Master game studies:** a card's plans can be checked against master games with [F40](f40-learn-from-master-games.md). Its details stay in a guide in `Openings/Master_Games/`; its summary goes in the card, as a "### Which plan when" section at the end of "My plan" (table with counts from the games, questions at the board, one or two lines per idea, link to the guide), written by F40 after the user's yes ([F40 Step 5.6](f40-learn-from-master-games.md#56--the-summary-in-the-opening-card)). That section is F40's: when updating a card here, keep it as it is. Everything else in the card stays F36's: F40 only rewrites "In short" and `updated` to match.
 
 ---
 
@@ -178,7 +178,7 @@ When the user asks to make a key position its own card ("make this its own card"
 - [ ] A branch exists only where the opponent's choice changes the plan; it is linked both ways and does not repeat its parent
 - [ ] The card follows the template; its name contains no forbidden characters; links between cards include the side folder
 - [ ] "My plan" is written for the side the user plays
-- [ ] No engine lines, evaluations or side lines
+- [ ] No engine lines, evaluations or side lines (counts in F40's "Which plan when" are the exception)
 - [ ] Each board is from the repertoire side (`--flip` for Black), stored in `Openings/boards/` under the name the script printed
 - [ ] Existing bullets are unchanged; only "In short" was rewritten
 - [ ] "My notes" is untouched

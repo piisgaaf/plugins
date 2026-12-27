@@ -32,10 +32,12 @@ the guide note; the coach writes it.
   masterbase.py --dir D guide --study S        create the guide note (once)
   masterbase.py --dir D filters --study S [--min-rating N|none] [--max-rating N|none]
                 [--since Y|none] [--until Y|none] [--top-players N|none] [--min-games N|none]
-                [--player NAME ... | --no-players]
+                [--player NAME ... | --no-players] [--idea TEXT ...]
                                                change the search filters; then run search again
                                                (it adds games that now match and lists, in
-                                               not_in_search, the notes that no longer match)
+                                               not_in_search, the notes that no longer match).
+                                               --idea replaces the key ideas (e.g. to rename one);
+                                               that needs no new search
   masterbase.py --dir D pending --study S [--limit N]
   masterbase.py --dir D status [--study S]
   masterbase.py --dir D add --study S          (a search_master_games result on stdin)
@@ -57,6 +59,10 @@ Set-up tokens (--setup, and the `tokens` list in the output), seen at the first 
   the opponent's "Bd3", "Nf3", "g3" (a piece or pawn on that square, not on its first square),
   "O-O"/"O-O-O" (castled); the studied side's own the same with "my " in front ("my O-O",
   "my g6"). Prefix "no " for the absence ("no g3").
+
+init and filters refuse a pawn route of the studied side that starts on its starting rank when
+that pawn is not there in the study position ("f2-f4" with the pawn on f3): no pawn can get back.
+count adds a `warning` when no game had a chance to play the idea: check its name.
 
 Output is JSON on stdout. Exit codes: 0 ok, 1 bad input, 2 server not reachable or tool
 error, 3 python-chess missing.
@@ -328,7 +334,69 @@ def update_counts(args, search=None):
 
 
 # ------------------------------------------------------------------ commands
+# ------------------------------------------------------------------ checking an idea's name
+IDEA_ROUTE = re.compile(r"(?<![A-Za-z0-9])([KQRBN]?)([a-h])([1-8])((?:-[a-h][1-8])+)")
+
+
+def board_of(fen):
+    """{square name: piece letter} from a FEN's placement field (standard library only)."""
+    squares = {}
+    for i, row in enumerate(fen.split()[0].split("/")):
+        file = 0
+        for ch in row:
+            if ch.isdigit():
+                file += int(ch)
+            else:
+                squares["abcdefgh"[file] + str(8 - i)] = ch
+                file += 1
+    return squares
+
+
+def where(fen, color, piece):
+    """The squares of `color`'s pieces of one kind ("" = pawn) in `fen`, sorted."""
+    letter = piece or "P"
+    letter = letter if color == "white" else letter.lower()
+    return sorted(sq for sq, p in board_of(fen).items() if p == letter)
+
+
+def check_ideas(ideas, fen, color):
+    """Refuse an idea that can never be played from `fen`: a pawn route of the studied side that
+    starts on its own starting rank (2 for White, 7 for Black) without that pawn there now, as no
+    pawn can arrive there later. Piece routes may start on a square the piece reaches later."""
+    home = "2" if color == "white" else "7"
+    board = board_of(fen)
+    pawn = "P" if color == "white" else "p"
+    for idea in ideas:
+        for m in IDEA_ROUTE.finditer(idea):
+            piece, file, rank = m.group(1), m.group(2), m.group(3)
+            if piece or rank != home or board.get(file + rank) == pawn:
+                continue
+            route = m.group(0)
+            on_file = [sq for sq in where(fen, color, "") if sq[0] == file]
+            hint = ""
+            if on_file:
+                rest = m.group(4).split("-")[1:]
+                fixed = "-".join([on_file[0]] + [sq for sq in rest if sq != on_file[0]])
+                hint = f" (the {file}-pawn is on {on_file[0]}): did you mean {fixed}?"
+            else:
+                hint = f" (there is no {color} pawn on the {file}-file)"
+            fail(f"idea {idea!r}: {color.capitalize()} has no pawn on {file}{rank} in this "
+                 f"position{hint}")
+
+
+def chance_warning(idea, fen, color):
+    """Why no game had a chance to play `idea`: where its piece stands in the study position."""
+    kind = {"": "pawns", "N": "knights", "B": "bishops", "R": "rooks", "Q": "queen", "K": "king"}
+    letter = idea.text[0] if idea.text[0] in "KQRBN" and idea.kind != "castle" else ""
+    text = f"no game had a chance to play {idea.text!r}: check its name."
+    if idea.kind != "castle":
+        squares = where(fen, color, letter)
+        text += f" {color.capitalize()}'s {kind[letter]} in the study position: {', '.join(squares) or 'none'}."
+    return text
+
+
 def cmd_init(args):
+    check_ideas(args.idea or [], args.fen, args.color)
     os.makedirs(study_dir(args), exist_ok=True)
     base = os.path.join(args.dir, "Master_Games.base")
     copied = False
@@ -765,7 +833,8 @@ def cmd_count(args):
          "chances": len(rows), **group_summary(rows, args.by),
          "groups": [{"setup": k, **group_summary(rs, args.by), "games_list": rs}
                     for k, rs in sorted(groups.items(), key=lambda kv: -len(kv[1]))],
-         "tokens": tokens[:MAX_TOKENS]})
+         "tokens": tokens[:MAX_TOKENS],
+         **({"warning": chance_warning(idea, fen, color_name)} if not rows and no_chance else {})})
 
 
 def guide_path(args):
@@ -810,15 +879,41 @@ def cmd_filters(args):
         value = getattr(args, key)
         if value is not None:
             changed[key] = number_or_none(value)
-    if not changed:
-        fail("no filter given: pass --min-rating N, --top-players none, --player NAME, ...")
+    if not changed and not args.idea:
+        fail("no filter given: pass --min-rating N, --top-players none, --player NAME, --idea TEXT, ...")
     for key, value in changed.items():
         put(fields, key, value)
-    put(fields, "search_complete", False)
+    if args.idea:
+        check_ideas(args.idea, get(fields, "fen"), get(fields, "color"))
+        put(fields, "ideas", args.idea)
+        body = replace_ideas_list(body, args.idea)
+        set_guide_ideas(args, args.idea)
+    if changed:
+        put(fields, "search_complete", False)
     put(fields, "updated", today())
     write_note(path, fields, body)
-    out({"study": args.study, "changed": changed, **{k: get(fields, k) for k in FILTERS},
-         "next": "run search: it adds the games that now match and lists those that no longer do"})
+    result = {"study": args.study, "changed": changed, **{k: get(fields, k) for k in FILTERS}}
+    if args.idea:
+        result["ideas"] = args.idea
+    if changed:
+        result["next"] = "run search: it adds the games that now match and lists those that no longer do"
+    out(result)
+
+
+def replace_ideas_list(body, ideas):
+    """The study note's "## Key ideas" list, replaced by `ideas`."""
+    lines = "\n".join(f"- {i}" for i in ideas)
+    new, n = re.subn(r"(## Key ideas\n)(?:- .*\n)+", lambda m: m.group(1) + lines + "\n", body, count=1)
+    return new if n else body
+
+
+def set_guide_ideas(args, ideas):
+    """Keep the guide note's `ideas` field in step (its text below the marker is the coach's)."""
+    path = guide_path(args)
+    if os.path.exists(path):
+        fields, body = read_note(path)
+        put(fields, "ideas", ideas)
+        write_note(path, fields, body)
 
 
 def cmd_status(args):
@@ -871,6 +966,7 @@ def main(argv):
     c.add_argument("--study", required=True)
     c.add_argument("--player", action="append", help="replaces the list of players")
     c.add_argument("--no-players", action="store_true", help="clear the list of players")
+    c.add_argument("--idea", action="append", help="replaces the list of key ideas (no new search)")
     for name in ("--min-rating", "--max-rating", "--since", "--until", "--top-players", "--min-games"):
         c.add_argument(name, help="a number, or none to clear it")
 
